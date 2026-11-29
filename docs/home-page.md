@@ -96,6 +96,27 @@ security alerts of each source, the most severe first. Move the pointer into the
 list, or press the Down arrow, to reach its items. Security alerts open on
 GitHub. Escape closes the list.
 
+## Deployments
+
+Beside the cards, a **Deployments** column shows the GitHub deployment
+environments of every project on Home, such as Production and Preview. It
+shows the same environments as the
+[repository status section](deployments.md): environments deployed in the last
+30 days, without destroyed ones. In a narrow window the column moves below the
+cards, and it is hidden when no project has such an environment.
+
+Each project has a box, with one row for each environment: its state, such as
+Failed, In progress, Waiting, or Active, and how long ago it was last deployed.
+Environments whose last deployment failed come first, then those that run or
+wait for an approval, then the others, the newest first. The projects follow
+the same order, by their most urgent environment. A box shows four
+environments, and its button shows the others.
+
+- Rest the pointer on a row to see the last 10 deployments of that environment.
+- Click a row to open the deployment history of that environment on GitHub.
+- Click a deployment in that list to open its site, when it reports one.
+- Click a project's name to open its page.
+
 ## Side panel
 
 A pull request or an issue that you click on Home opens in T3 Code's own side
@@ -128,22 +149,26 @@ Projects and threads are T3 Code's own live data. GitHub is read with the `gh`
 command, which must be installed and signed in. Answers are kept in
 `home-cache.json` in the folder of the fix, so Home shows them at once, also
 after a restart of T3 Code. The file holds the titles and authors of issues
-and pull requests, the packages and rules that alerts are about, and counts,
-and no sign-in. Answers older than a week are dropped. A repository is read
-again:
+and pull requests, the packages and rules that alerts are about, the
+deployments of each environment, and counts, and no sign-in. The addresses of
+deployed sites are left out of the file, because they can hold an access token,
+so after a restart a deployment opens its site again only after the next read.
+Answers older than a week are dropped. A repository is read again:
 
 - When you open Home or come back to its window, and the answer is older than 15
   minutes.
 - Once an hour while T3 Code is open, after Home was opened.
 
 When **Repository status** is on, the section in the thread details card reads
-the issues, pull requests, and alerts of the thread's repository, and Home takes
-them over without a request of its own. Whether a pull request can be merged is
-only in Home's own reads.
+the issues, pull requests, alerts, and deployments of the thread's repository,
+and Home takes them over without a request of its own. Deployments that the card
+read in the last 15 minutes are not read again by Home. Whether a pull request
+can be merged is only in Home's own reads.
 
-A read of a repository uses one point of GitHub's hourly GraphQL limit, and a
-read of its alerts at least three requests of the hourly REST limit. Both limits
-are 5,000. Secrets that secret scanning found are hidden by GitHub and are not
+A read of a repository uses one point of GitHub's hourly GraphQL limit, a read
+of its deployments one to six more, by how many deployments it had in the last
+30 days, and a read of its alerts at least three requests of the hourly REST
+limit. Both limits are 5,000. Secrets that secret scanning found are hidden by GitHub and are not
 read.
 
 ## When T3 Code changes

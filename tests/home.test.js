@@ -248,9 +248,12 @@ test("dependency updates are known by their author alone", () => {
   assert.deepEqual(read.pulls.map((item) => item.update), [true, true, true, true, false, false]);
 });
 
-function github({ answers = () => answer(repository()), alerts = () => "", ...options } = {}) {
+const noDeployments = () => JSON.stringify({ data: { repository: { deployments: { pageInfo: { hasNextPage: false }, nodes: [] } } } });
+
+function github({ answers = () => answer(repository()), alerts = () => "", deployments = noDeployments, ...options } = {}) {
   const calls = [];
   const alertCalls = [];
+  const deploymentCalls = [];
   let time = 1e6;
   let active = 0;
   let most = 0;
@@ -259,6 +262,11 @@ function github({ answers = () => answer(repository()), alerts = () => "", ...op
       alertCalls.push(args);
       await new Promise((resolve) => setImmediate(resolve));
       return { stdout: alerts(args), stderr: "", error: null };
+    }
+    if (args.some((arg) => arg.includes("deployments("))) {
+      deploymentCalls.push(args);
+      await new Promise((resolve) => setImmediate(resolve));
+      return { stdout: deployments(args), stderr: "", error: null };
     }
     const owner = args.find((arg) => arg.startsWith("owner=")).slice(6);
     const name = args.find((arg) => arg.startsWith("name=")).slice(5);
@@ -270,14 +278,14 @@ function github({ answers = () => answer(repository()), alerts = () => "", ...op
     return typeof result === "string" ? { stdout: result, stderr: "", error: null } : result;
   };
   const service = createHomeGithub({ run, now: () => time, ...options });
-  return { calls, alertCalls, service, most: () => most, pass: (ms) => (time += ms) };
+  return { calls, alertCalls, deploymentCalls, service, most: () => most, pass: (ms) => (time += ms), now: () => time };
 }
 const settle = async () => {
   for (let i = 0; i < 120; i += 1) await new Promise((resolve) => setImmediate(resolve));
 };
 
 test("a request is answered at once, and again as each repository is read", async () => {
-  const { calls, service, most } = github();
+  const { calls, deploymentCalls, service, most } = github();
   const names = Array.from({ length: 10 }, (_, index) => `o/r${index}`);
   const got = [];
   service.read("window", names, (facts) => got.push(facts));
@@ -285,8 +293,9 @@ test("a request is answered at once, and again as each repository is read", asyn
   await settle();
   assert.equal(calls.length, 10);
   assert.equal(most(), LANES);
-  assert.equal(got.length, 21);
+  assert.equal(got.length, 31);
   assert.ok(got.slice(0, 11).every((facts) => !Object.values(facts.repositories).some((item) => item.alerts)), "pull requests come before alerts");
+  assert.equal(deploymentCalls.length, 10, "deployments come last, one question for a repository without any");
   assert.equal(got.at(-1).problem, null);
   assert.ok(names.every((name) => got.at(-1).repositories[name].status === "read"));
   assert.ok(calls.every((call) => call.file === "gh" && call.args.join(" ").includes("--hostname github.com")));
@@ -509,6 +518,85 @@ test("each count above zero has the popover of the thread details card, from Hom
   assert.equal(noted.pull.sections[0].items[0].row.avatar, "https://avatars.githubusercontent.com/u/2?v=4");
   service.note("o/one", { issues: { value: 0, items: [] }, pulls: null });
   assert.equal(got.at(-1).details.issue, undefined, "no popover for nothing");
+});
+
+function deploymentAnswers(at, state = "FAILURE") {
+  return (args) => {
+    const time = new Date(at()).toISOString();
+    if (!args.some((arg) => arg.includes("environments(names"))) {
+      return JSON.stringify({ data: { repository: { deployments: { pageInfo: { hasNextPage: false }, nodes: [{ environment: "Production", createdAt: time }] } } } });
+    }
+    const deployment = { state, createdAt: time, commitOid: "a".repeat(40), ref: { name: "main" }, creator: { login: "someone" }, statuses: { nodes: [{ environmentUrl: "https://prod.example.com/?token=secret" }] } };
+    return JSON.stringify({ data: { repository: { n0: { nodes: [{ name: "Production" }] }, e0: { nodes: [deployment] } } } });
+  };
+}
+
+test("deployments are read after the rest, keep the last list when a read fails, and are not read again soon after the card's", async (t) => {
+  const file = folder(t);
+  let broken = false;
+  let clock = () => 0;
+  const answers = deploymentAnswers(() => clock());
+  const { deploymentCalls, service, pass, now } = github({ file, deployments: (args) => (broken ? "" : answers(args)) });
+  clock = now;
+  const got = [];
+  const read = async () => {
+    service.read("a", ["o/one"], (facts) => got.push(facts.repositories["o/one"]));
+    await settle();
+    return got.at(-1);
+  };
+  const first = await read();
+  assert.deepEqual(first.deployments, [{ name: "Production", state: "Failed", tone: "critical", time: now(), link: "deployments/activity_log?environments_filter=Production" }]);
+  assert.deepEqual(first.details["deployment:Production"].sections[0].items[0].url, "https://prod.example.com/?token=secret");
+  assert.equal(deploymentCalls.length, 2);
+  assert.doesNotMatch(fs.readFileSync(file, "utf8"), /prod\.example\.com/, "a site address can hold a token");
+  assert.match(fs.readFileSync(file, "utf8"), /Production/);
+
+  pass(FRESH_MS);
+  broken = true;
+  assert.equal((await read()).deployments[0].state, "Failed", "a failed read keeps the list");
+  assert.equal(deploymentCalls.length, 3);
+  pass(FRESH_MS - 1);
+  await read();
+  assert.equal(deploymentCalls.length, 3, "a failed read waits as long as a good one");
+  broken = false;
+
+  pass(FRESH_MS);
+  service.note("o/one", { issues: null, pulls: null, deployments: null });
+  assert.equal(got.at(-1).deployments.length, 1, "a card that could not read them changes nothing");
+  service.note("o/one", { issues: null, pulls: null, deployments: [] });
+  assert.deepEqual(got.at(-1).deployments, []);
+  await read();
+  assert.equal(deploymentCalls.length, 3, "the card read them just now");
+  pass(FRESH_MS);
+  await read();
+  assert.equal(deploymentCalls.length, 5);
+});
+
+test("a restart shows the saved deployments at once without their sites, and reads them when the file has none yet", async (t) => {
+  const file = folder(t);
+  let clock = () => 0;
+  const first = github({ file, deployments: deploymentAnswers(() => clock()) });
+  clock = first.now;
+  first.service.read("a", ["o/one"], () => {});
+  await settle();
+  const next = github({ file });
+  const got = [];
+  next.service.read("a", ["o/one"], (facts) => got.push(facts.repositories["o/one"]));
+  assert.equal(got[0].deployments[0].name, "Production");
+  assert.equal(got[0].details["deployment:Production"].sections[0].items[0].url, undefined);
+  await settle();
+  assert.equal(next.deploymentCalls.length, 0);
+
+  const saved = JSON.parse(fs.readFileSync(file, "utf8"));
+  for (const entry of Object.values(saved.repositories)) {
+    delete entry.deployments;
+    delete entry.deploymentsAt;
+  }
+  fs.writeFileSync(file, JSON.stringify(saved));
+  const older = github({ file });
+  older.service.read("a", ["o/one"], () => {});
+  await settle();
+  assert.deepEqual([older.calls.length, older.deploymentCalls.length], [0, 1], "facts are fresh, deployments were never read");
 });
 
 test("facts from before a failed read stay, marked as old, and one failure is not a problem of all", async () => {
@@ -999,6 +1087,34 @@ test("Home says how many workflow runs need you, run, and finished, and opens T3
   buttons.find((button) => button.name.startsWith("Workflows")).click();
   assert.deepEqual(calls, [["go", { to: "/workflows" }]]);
   assert.equal(renderHome({ projects, workflows: counts(1, 1), search: { project: "local:app" } }).having("t3h-workflows").length, 0);
+});
+
+test("the deployments of every project are beside the cards, the most urgent first, and absent without any", () => {
+  const environment = (name, state, tone, hours) => ({ name, state, tone, time: Date.now() - hours * HOUR, link: `deployments/activity_log?environments_filter=${name}` });
+  const previews = Array.from({ length: 6 }, (_, index) => environment(`preview-${index}`, "Active", "success", index + 3));
+  const page = (opened = []) => renderHome({
+    projects: [project("app", "o/app"), project("site", "o/site"), project("quiet", "o/quiet")],
+    threads: [thread()],
+    opened,
+    github: answered({
+      "o/app": facts({ deployments: [environment("Production", "Active", "success", 1), environment("Staging", "Failed", "critical", 5)] }),
+      "o/site": facts({ deployments: [...previews, environment("Production", "In progress", "info", 2)] }),
+      "o/quiet": facts({ deployments: [] }),
+    }),
+  });
+  const shown = page();
+  const [sidebar] = shown.having("t3h-deploys");
+  assert.equal(sidebar.split("\n").slice(0, 18).join(" | "),
+    "Deployments | 9 environments | AP | app | Staging | Failed | 5h | Production | Active | 1h | SI | site | Production | In progress | 2h | preview-0 | Active | 3h");
+  assert.doesNotMatch(sidebar, /quiet|preview-3/);
+  assert.match(sidebar, /3 more$/);
+  const staging = shown.links.find((link) => link.label === "Staging: Failed, 5h ago");
+  assert.deepEqual([staging.href, staging.props["aria-haspopup"]], ["https://github.com/o/app/deployments/activity_log?environments_filter=Staging", "dialog"]);
+  assert.equal(page(["o/site"]).having("t3h-deploys")[0].split("\n").slice(-4).join(" | "), "preview-5 | Active | 8h | Show less");
+  assert.equal(renderHome({ projects: [project("app", "o/app")], threads: [thread()], github: answered({ "o/app": facts() }) }).having("t3h-deploys").length, 0);
+  const opener = shown.buttons.find((button) => button.props.className === "t3h-deploy-project" && button.name.includes("site"));
+  opener.click();
+  assert.deepEqual(shown.calls.at(-1), ["go", { to: "/", search: { project: "o/site" } }], "the project's name opens its page");
 });
 
 test("the page's styles stay inside the page", () => {

@@ -14,6 +14,8 @@ function homeView({
   const h = React.createElement;
   const OLD_MS = 14 * 24 * 60 * 60 * 1000;
   const ROWS = 5;
+  const DEPLOYMENT_ROWS = 4;
+  const DEPLOYMENT_RANKS = { critical: 0, medium: 1, info: 1 };
   const COLUMN_REM = 19.25;
 
   let parts = null;
@@ -355,10 +357,11 @@ function homeView({
 
   function TipItem({ item, now, linkTo, repository }) {
     if (item.row) return h(TipRow, { item, now, linkTo, repository });
+    const link = item.link || item.url;
     const meta = [...(item.meta || []), item.time ? `${ago(now - item.time)} ago` : ""].filter(Boolean).join(" · ");
     const badges = item.badges || [];
-    return h(item.link ? "a" : "div", {
-      className: "t3h-tip-item", ...(item.link ? linkTo(item.link) : {}),
+    return h(link ? "a" : "div", {
+      className: "t3h-tip-item", ...(link ? linkTo(link) : {}),
       "data-lead": item.lead ? "" : undefined, "data-inline": !item.lead && !meta && badges.length ? "" : undefined,
     },
     item.lead ? h("span", { className: "t3h-tip-lead", dir: "auto" }, item.lead) : null,
@@ -542,7 +545,7 @@ function homeView({
         removeEventListener("keydown", tips.escape, true);
       };
     }, [open]);
-    const url = (link) => `https://github.com/${tip.repository}/${link}`;
+    const url = (link) => (link.startsWith("https://") ? link : `https://github.com/${tip.repository}/${link}`);
     const linkTo = (link) => ({
       ...outward, href: url(link), tabIndex: -1,
       onClick: (event) => {
@@ -690,16 +693,70 @@ function homeView({
     }
   }
 
+  const deploymentRank = (environment) => DEPLOYMENT_RANKS[environment.tone] ?? 2;
+  const byUrgency = (a, b) => deploymentRank(a) - deploymentRank(b) || b.time - a.time;
+
+  function deploymentGroups(entries, factsOf) {
+    return entries
+      .map((entry) => {
+        const facts = factsOf(entry);
+        return { entry, environments: isRead(facts) && facts.deployments ? [...facts.deployments].sort(byUrgency) : [] };
+      })
+      .filter((group) => group.environments.length > 0)
+      .sort((a, b) => byUrgency(a.environments[0], b.environments[0]));
+  }
+
+  function Deployment({ entry, environment, now, actions }) {
+    const url = `https://github.com/${entry.repository}/${environment.link || "deployments"}`;
+    const age = ago(now - environment.time);
+    return h("li", null,
+      h("a", {
+        ...outward, href: url, className: `t3h-deploy t3h-tone-${environment.tone}`, "aria-label": `${environment.name}: ${environment.state}, ${age} ago`,
+        ...actions.tips.anchor(entry.repository, `deployment:${environment.name}`),
+      },
+      h("i", { className: "t3h-deploy-dot", "aria-hidden": true }),
+      text(environment.name, "t3h-deploy-name t3h-cut"),
+      h("span", { className: "t3h-deploy-state", dir: "ltr" }, environment.state),
+      small(age, "t3h-age")));
+  }
+
+  function DeploymentGroup({ group: { entry, environments }, now, actions, opened, toggle }) {
+    const { title } = entry.project;
+    const shown = opened ? environments : environments.slice(0, DEPLOYMENT_ROWS);
+    const more = environments.length - Math.min(environments.length, DEPLOYMENT_ROWS);
+    return h("section", { className: "t3h-deploy-group" },
+      h("button", { type: "button", className: "t3h-deploy-project", onClick: () => actions.openProject(entry), ...actions.projectMenu(entry) },
+        h(Picture, { project: entry.project, className: "t3h-icon-tiny" }), text(title, "t3h-cut")),
+      h("ul", null, shown.map((environment) => h(Deployment, { key: environment.name, entry, environment, now, actions }))),
+      more ? h("button", { type: "button", className: "t3h-more t3h-small", "aria-expanded": opened, "aria-label": opened ? `Show fewer environments of ${title}` : `${more} more environments of ${title}`, onClick: () => toggle(entry.key) }, text(opened ? "Show less" : `${more} more`)) : null);
+  }
+
+  function Deployments({ groups, now, actions }) {
+    const [opened, setOpened] = React.useState(() => new Set());
+    const toggle = (key) => setOpened((before) => {
+      const after = new Set(before);
+      if (!after.delete(key)) after.add(key);
+      return after;
+    });
+    const total = groups.reduce((sum, group) => sum + group.environments.length, 0);
+    return h("aside", { className: "t3h-deploys", "aria-label": "Deployments" },
+      h("h2", { className: "t3h-section" }, text("Deployments"), h("small", { dir: "ltr" }, count(total, "environment"))),
+      groups.map((group) => h(DeploymentGroup, { key: group.entry.key, group, now, actions, opened: opened.has(group.entry.key), toggle })));
+  }
+
   function Overview({ entries, factsOf, complete, now, actions }) {
     useSteadyThreads(entries, complete);
     const cards = entries.map((entry) => ({ entry, facts: factsOf(entry), rows: rowsOf(entry, factsOf(entry)).rows }));
     const open = cards.filter(({ entry, rows }) => rows.length > 0 || entry.pinned);
     const rest = cards.filter((card) => !open.includes(card));
     const known = rest.filter(({ entry, facts }) => isKnown(entry, facts));
-    return h("div", null,
-      open.length ? h("section", null, h(SectionTitle, { title: "In the middle", cards: open }), h(Wall, { cards: open, complete, now, actions })) : null,
-      h(Tiles, { title: "No open work", cards: known, now, actions }),
-      h(Tiles, { title: "GitHub is not read", cards: rest.filter((card) => !known.includes(card)), now, actions }));
+    const groups = deploymentGroups(entries, factsOf);
+    return h("div", { className: "t3h-board" },
+      h("div", { className: "t3h-board-main" },
+        open.length ? h("section", null, h(SectionTitle, { title: "In the middle", cards: open }), h(Wall, { cards: open, complete, now, actions })) : null,
+        h(Tiles, { title: "No open work", cards: known, now, actions }),
+        h(Tiles, { title: "GitHub is not read", cards: rest.filter((card) => !known.includes(card)), now, actions })),
+      groups.length ? h(Deployments, { groups, now, actions }) : null);
   }
 
   function Project({ entry, facts, now, actions }) {
@@ -1215,6 +1272,24 @@ const HOME_CSS = `
 .t3h .t3h-sev-low, .t3h .t3h-sev-other { color: var(--muted-foreground); }
 .t3h .t3h-zero { font-weight: 400; color: color-mix(in srgb, var(--muted-foreground) 70%, transparent); }
 
+.t3h-board { display: flex; align-items: flex-start; gap: 1.75rem; }
+.t3h-board-main { flex: 1; min-width: 0; }
+.t3h-deploys { flex: none; width: 17.5rem; }
+.t3h .t3h-deploys > .t3h-section { margin-top: .4rem; }
+.t3h-deploy-group { padding: .7rem .8rem .55rem; border-radius: .9rem; background: var(--card); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 9%, transparent); }
+.t3h-deploy-group + .t3h-deploy-group { margin-top: .6rem; }
+.t3h .t3h-deploy-project { display: flex; align-items: center; gap: .5rem; max-width: 100%; margin-bottom: .3rem; font-size: .9rem; font-weight: 650; }
+.t3h .t3h-deploy-project:hover .t3h-cut { text-decoration: underline; text-underline-offset: 3px; }
+.t3h-icon-tiny { width: 1.15rem; height: 1.15rem; flex: none; }
+.t3h .t3h-deploy { display: grid; grid-template-columns: .55rem minmax(0, 1fr) auto auto; align-items: center; column-gap: .5rem; margin: 0 -.4rem; padding: .28rem .4rem; border-radius: .5rem; font-size: .85rem; }
+.t3h a.t3h-deploy:hover { background: color-mix(in srgb, var(--foreground) 6%, transparent); }
+.t3h-deploy-dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--t3h-k); }
+.t3h-deploy-state { font-size: .78rem; font-weight: 600; white-space: nowrap; color: var(--t3h-k); }
+.t3h .t3h-deploy .t3h-age { color: var(--muted-foreground); }
+.t3h-tone-critical { --t3h-k: var(--t3h-red); } .t3h-tone-medium { --t3h-k: var(--warning); } .t3h-tone-info { --t3h-k: var(--t3h-blue); }
+.t3h-tone-success { --t3h-k: var(--success); } .t3h-tone-muted { --t3h-k: var(--muted-foreground); }
+.t3h .t3h-deploy-group .t3h-more { margin: .15rem 0 0; margin-inline-start: 1.05rem; }
+
 .t3h-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr)); gap: .1rem .9rem; }
 .t3h .t3h-tile { display: flex; align-items: center; gap: .65rem; min-width: 0; padding: .5rem .4rem; border-radius: .6rem; }
 .t3h .t3h-tile:hover { background: color-mix(in srgb, var(--foreground) 6%, transparent); }
@@ -1299,6 +1374,10 @@ const HOME_CSS = `
 .t3h-tip a.t3h-tip-more:is(:hover, :focus-visible) { color: inherit; text-decoration: underline; outline: none; }
 .t3h-tip-note { padding: 7px 12px 8px; border-top: 1px solid var(--border, rgb(0 0 0 / .12)); font-size: 11px; }
 
+@container (max-width: 44rem) {
+  .t3h-board { flex-direction: column; align-items: stretch; }
+  .t3h-deploys { width: auto; }
+}
 @container (max-width: 56rem) {
   .t3h-page { padding-inline: 1.15rem; }
   .t3h .t3h-title h1 { font-size: 2.3rem; }
