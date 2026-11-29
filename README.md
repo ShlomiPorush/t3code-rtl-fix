@@ -92,6 +92,8 @@ need to open DevTools and paste CSS manually.
 - An optional Home page shows what is in the middle in every project, with
   its issues, pull requests, and security alerts, in place of the new thread
   that T3 Code opens with. See [Home page](docs/home-page.md).
+- Projects you choose can be hidden from the sidebar and from Home without
+  archiving them. See [Hidden projects](docs/hidden-projects.md).
 - T3 Code itself is not patched or repackaged.
 
 ## Right-to-left layout
@@ -337,6 +339,8 @@ the fix:
   the list, so you can show it again.
 - **Repository status** turns the repository status section on or off. On
   macOS with an older Node.js, the switch is off and says why.
+- **Projects** chooses the projects shown in the sidebar and on Home. See
+  [Hidden projects](docs/hidden-projects.md).
 - **Working section in the boring sidebar** shows T3 Code's Working section
   at the top of the boring sidebar. It is off by default. See
   [Working section in the boring sidebar](#working-section-in-the-boring-sidebar).
@@ -344,7 +348,7 @@ the fix:
   it. See [Updates from T3 Code](#updates-from-t3-code).
 
 Changes apply at once, without a restart. A change of the Home page switch or
-a boring sidebar switch reloads T3 Code's windows. They are saved in `settings.json`
+a boring sidebar switch, or of the hidden projects, reloads T3 Code's windows. They are saved in `settings.json`
 in the installed folder. The installer never writes this file,
 so an update keeps your choices, and a file that the fix cannot read is never
 overwritten: the section says so, and changes wait until you fix or delete it.

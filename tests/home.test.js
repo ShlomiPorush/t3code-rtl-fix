@@ -47,6 +47,11 @@ test("the route shows Home in place of the component that forwards to a draft, w
   assert.ok(source.endsWith("export{ee as component};\n//# sourceMappingURL=_chat.index-X.js.map"));
 });
 
+test("the route gives Home the hidden projects", () => {
+  assert.ok(patchHomeRoute(ROUTE).source.includes(',hiddenProjects:[]});'));
+  assert.ok(patchHomeRoute(ROUTE, ["mcp:a-1"]).source.includes(',hiddenProjects:["mcp:a-1"]});'));
+});
+
 test("a route that is not recognized is passed on byte for byte", () => {
   const sites = [
     ".state.location.pathname===`/`",
@@ -688,7 +693,7 @@ test("a list of many repositories fits, and other messages keep their small limi
   assert.equal(asked.length, 1);
 });
 
-function renderHome({ projects = [], threads = [], bootstrapped = true, connected = ["local"], search = {}, github = null, workflows = null, fail = false, opened = [], refs = [], main = {} } = {}) {
+function renderHome({ projects = [], threads = [], bootstrapped = true, connected = ["local"], search = {}, github = null, workflows = null, fail = false, opened = [], refs = [], main = {}, hiddenProjects = [] } = {}) {
   const calls = [];
   let nextRef = 0;
   const listeners = {};
@@ -723,6 +728,7 @@ function renderHome({ projects = [], threads = [], bootstrapped = true, connecte
     useEnvironments: () => ({ environments: connected.map((environmentId) => ({ environmentId, connection: { phase: "connected" } })) }),
     projectReference: (environmentId, projectId) => ({ environmentId, projectId }),
     Frame: ({ children }) => children, focusProps: () => ({}), Header: ({ children }) => children, electron: true, main, frameClass: "", css: "",
+    hiddenProjects,
   });
   if (github) listeners["t3-rtl-home:facts"]({ detail: JSON.stringify(github) });
   if (workflows !== null) listeners["t3-rtl-home:workflows"]({ detail: JSON.stringify(workflows) });
@@ -1122,4 +1128,17 @@ test("the page's styles stay inside the page", () => {
     assert.match(line, /\.t3h/, line);
   }
   assert.doesNotMatch(homeView.toString(), /innerHTML|dangerouslySetInnerHTML/);
+});
+
+test("a hidden project has no card on Home, and is not listed among the projects without open work", () => {
+  const projects = [project("app", "o/app"), project("quiet", "o/quiet"), project("site", "o/site")];
+  const threads = [thread({ ...running }), thread({ id: "t2", projectId: "site", title: "Site work", ...running })];
+  const all = renderHome({ projects, threads });
+  assert.match(all.shown, /A thread/);
+  assert.match(all.shown, /quiet/);
+  const hidden = renderHome({ projects, threads, hiddenProjects: ["app", "quiet"] });
+  assert.doesNotMatch(hidden.shown, /A thread/);
+  assert.doesNotMatch(hidden.shown, /quiet/);
+  assert.match(hidden.shown, /Site work/);
+  assert.notEqual(renderHome({ projects, threads, hiddenProjects: ["app", "quiet", "site"] }).shown, "T3 Code's own page");
 });

@@ -82,6 +82,7 @@ function prepareCore({ send, log, rootDirectory }) {
   });
   let sidebarSections = sectionsOf(initialSettings);
   let homePage = initialSettings.homePage === true;
+  let hiddenProjects = initialSettings.hiddenProjects || [];
   let workingShelf = null;
   let forgetScripts = null;
   let workingShelfWatch = null;
@@ -92,6 +93,7 @@ function prepareCore({ send, log, rootDirectory }) {
       send: (...args) => send(...args),
       sections: () => sidebarSections,
       home: () => homePage,
+      hidden: () => hiddenProjects,
       log,
     });
   } catch (error) {
@@ -109,15 +111,17 @@ function prepareCore({ send, log, rootDirectory }) {
     return workingShelfWatch;
   }
 
-  async function switchScripts(next, nextHome) {
-    if (nextHome === homePage && Object.keys(next).every((name) => next[name] === sidebarSections[name])) return;
+  async function switchScripts(next, nextHome, nextHidden) {
+    const sameHidden = JSON.stringify(nextHidden) === JSON.stringify(hiddenProjects);
+    if (nextHome === homePage && sameHidden && Object.keys(next).every((name) => next[name] === sidebarSections[name])) return;
     sidebarSections = next;
     homePage = nextHome;
+    hiddenProjects = nextHidden;
     const watching = await watchWorkingShelf();
     if (!watching) return;
     const reloaded = await workingShelf.reloadWindows([...appPages.values()]);
     const state = (on) => (on ? "on" : "off");
-    log(`Home page ${state(homePage)}. Boring sidebar: Working ${state(next.working)}, Done ${state(next.done)}, plain pinned ${state(next.pinned)}. ${reloaded} windows reloaded`);
+    log(`Home page ${state(homePage)}. Boring sidebar: Working ${state(next.working)}, Done ${state(next.done)}, plain pinned ${state(next.pinned)}. Hidden projects: ${hiddenProjects.length}. ${reloaded} windows reloaded`);
   }
 
   let homeGithub = null;
@@ -153,6 +157,7 @@ function prepareCore({ send, log, rootDirectory }) {
       const { EXTRAS_BINDING, createExtrasService } = require("./extras");
       const { createHomeGithub } = require("./home-github");
       const { createHomeWorkflows } = require("./home-workflows");
+      const { readProjects } = require("./hidden-projects");
       extrasBinding = EXTRAS_BINDING;
       homeGithub = createHomeGithub({ log, file: path.join(rootDirectory, "home-cache.json"), isOn: () => settingsStore.get().homePage });
       extras = createExtrasService({
@@ -166,6 +171,7 @@ function prepareCore({ send, log, rootDirectory }) {
         homeWorkflows: repoStatusRuns
           ? createHomeWorkflows({ userdata: path.join(t3Home, "userdata"), log, isOn: () => settingsStore.get().homePage })
           : null,
+        projects: repoStatusRuns ? () => readProjects(path.join(t3Home, "userdata")) : null,
       });
     } catch (error) {
       log(`Extras are off: ${error.message}`);
@@ -177,7 +183,7 @@ function prepareCore({ send, log, rootDirectory }) {
         rtlLayout = nextLayout;
         for (const sessionId of layoutSessions) void switchLayout(sessionId);
       }
-      void switchScripts(sectionsOf(settings), settings.homePage === true);
+      void switchScripts(sectionsOf(settings), settings.homePage === true, settings.hiddenProjects);
       const nextWidth = settings.chatWidth ?? null;
       if (nextWidth !== chatWidth) {
         chatWidth = nextWidth;

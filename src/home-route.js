@@ -90,7 +90,7 @@ function names(source) {
   };
 }
 
-function patchHomeRoute(source) {
+function patchHomeRoute(source, hiddenProjects = []) {
   try {
     const found = names(source);
     const foreign = Object.keys(found.module).find((key) => !isModuleName(source, found.module[key]));
@@ -100,7 +100,8 @@ function patchHomeRoute(source) {
     const added =
       `import*as t3RtlHomeMain$ from"./${found.mainScript}";` +
       `const t3RtlHome$=(${homeView.toString()})({${given},main:t3RtlHomeMain$,` +
-      `frameClass:${JSON.stringify(found.frameClass)},css:${JSON.stringify(HOME_CSS)},rowIcons:${JSON.stringify(ROW_ICONS)}});`;
+      `frameClass:${JSON.stringify(found.frameClass)},css:${JSON.stringify(HOME_CSS)},rowIcons:${JSON.stringify(ROW_ICONS)},` +
+      `hiddenProjects:${JSON.stringify(hiddenProjects)}});`;
     const { route } = found;
     return {
       applied: true,
