@@ -5,7 +5,7 @@
 // which keeps its own sign-in. The token never reaches the page.
 
 const fs = require("node:fs");
-const { avatarOf, issueDetail, pullDetail, readIssues, readSeverity, runFile, securityDetail } = require("./repo-status");
+const { avatarOf, deploymentRow, fetchDeployments, issueDetail, pullDetail, readIssues, readSeverity, runFile, securityDetail } = require("./repo-status");
 
 // One query per repository: GitHub answers a large one slowly, and fails a
 // query of several together with its neighbors.
@@ -226,6 +226,17 @@ function detailsOf(facts, alerts) {
   return details;
 }
 
+function deploymentsOf(environments) {
+  const rows = (environments || []).map(deploymentRow);
+  return {
+    deployments: rows.map(({ label, count, tone, time, link }) => ({ name: label, state: count, tone, time, link: link ?? null })),
+    details: Object.fromEntries(rows.map((row) => [row.key, row.detail])),
+  };
+}
+
+const withoutSites = (environments) =>
+  environments && environments.map((environment) => ({ ...environment, deployments: environment.deployments.map(({ url, ...deployment }) => deployment) }));
+
 // One set of lanes reads for all windows. Facts are kept per repository, so a
 // request is answered at once with what is known, and again as facts arrive.
 function createHomeGithub({ run = runFile, log = () => {}, now = Date.now, file = null, isOn = () => true } = {}) {
@@ -233,6 +244,7 @@ function createHomeGithub({ run = runFile, log = () => {}, now = Date.now, file 
   const reading = new Set();
   const queue = new Set();
   const alertQueue = new Set();
+  const deploymentQueue = new Set();
   const windows = new Map();
   let lanes = 0;
   let ghMissing = false;
@@ -249,7 +261,7 @@ function createHomeGithub({ run = runFile, log = () => {}, now = Date.now, file 
 
   function save() {
     if (!file) return;
-    const repositories = Object.fromEntries([...known].filter(([, entry]) => entry.facts));
+    const repositories = Object.fromEntries([...known].filter(([, entry]) => entry.facts).map(([name, entry]) => [name, { ...entry, deployments: withoutSites(entry.deployments) }]));
     try {
       fs.writeFileSync(`${file}.tmp`, JSON.stringify({ format: FORMAT, repositories }), { mode: 0o600 });
       fs.renameSync(`${file}.tmp`, file);
@@ -274,10 +286,11 @@ function createHomeGithub({ run = runFile, log = () => {}, now = Date.now, file 
     return { problem: !failed ? null : ghMissing ? "gh-missing" : "github-failed", repositories: facts };
   }
 
-  function factsOf({ readAt, failed, alerts, facts }) {
+  function factsOf({ readAt, failed, alerts, facts, deployments: environments }) {
     const { issueItems, ...shown } = facts;
     const summary = alerts && { total: alerts.total, critical: alerts.critical, high: alerts.high, medium: alerts.medium, low: alerts.low, sources: alerts.sources };
-    return { status: "read", readAt, stale: failed, alerts: summary, ...shown, details: detailsOf(facts, alerts) };
+    const { deployments, details } = deploymentsOf(environments);
+    return { status: "read", readAt, stale: failed, alerts: summary, ...shown, deployments, details: { ...detailsOf(facts, alerts), ...details } };
   }
 
   async function readOne(name) {
@@ -294,11 +307,29 @@ function createHomeGithub({ run = runFile, log = () => {}, now = Date.now, file 
     if (!facts && !before?.failed) {
       log(`Home: ${name} could not be read: ${(result.stderr || result.error?.message || "no answer").trim().split("\n")[0].slice(0, 200)}`);
     }
+    const deployments = { deployments: before?.deployments ?? null, deploymentsAt: before?.deploymentsAt ?? 0 };
     known.set(name, facts
-      ? { triedAt, readAt: triedAt, failed: false, facts, alerts: before?.alerts ?? null, alertsAt: before?.alertsAt ?? 0 }
-      : { triedAt, readAt: before?.readAt ?? null, failed: true, facts: before?.facts ?? null, alerts: null });
-    if (!facts) alertQueue.delete(name);
-    else if (triedAt - known.get(name).alertsAt >= FRESH_MS) alertQueue.add(name);
+      ? { triedAt, readAt: triedAt, failed: false, facts, alerts: before?.alerts ?? null, alertsAt: before?.alertsAt ?? 0, ...deployments }
+      : { triedAt, readAt: before?.readAt ?? null, failed: true, facts: before?.facts ?? null, alerts: null, ...deployments });
+    if (!facts) {
+      alertQueue.delete(name);
+      deploymentQueue.delete(name);
+      return;
+    }
+    if (triedAt - known.get(name).alertsAt >= FRESH_MS) alertQueue.add(name);
+    if (!known.get(name).deploymentsAt) deploymentQueue.add(name);
+  }
+
+  const deploymentsAge = (name) => now() - (known.get(name)?.deploymentsAt ?? 0);
+
+  async function readDeploymentsOf(name) {
+    if (!known.get(name)?.facts || deploymentsAge(name) < FRESH_MS) return;
+    const triedAt = now();
+    known.get(name).deploymentsAt = triedAt;
+    const [owner, repo] = name.split("/");
+    const environments = await fetchDeployments(run, { owner, name: repo }, triedAt);
+    const entry = known.get(name);
+    if (environments && entry) entry.deployments = environments;
   }
 
   async function readAlertsOf(name) {
@@ -311,9 +342,8 @@ function createHomeGithub({ run = runFile, log = () => {}, now = Date.now, file 
     if (entry.alerts) entry.alertsAt = entry.triedAt;
   }
 
-  // Alerts come last, so they do not hold up the pull requests.
   function nextJob() {
-    for (const [names, job] of [[queue, readOne], [alertQueue, readAlertsOf]]) {
+    for (const [names, job] of [[queue, readOne], [alertQueue, readAlertsOf], [deploymentQueue, readDeploymentsOf]]) {
       for (const name of names) {
         names.delete(name);
         return () => job(name);
@@ -336,8 +366,9 @@ function createHomeGithub({ run = runFile, log = () => {}, now = Date.now, file 
     for (const name of repositories) {
       const entry = known.get(name);
       if (!reading.has(name) && (!entry || now() - entry.triedAt >= age)) queue.add(name);
+      if (entry?.facts && deploymentsAge(name) >= age) deploymentQueue.add(name);
     }
-    if (queue.size === 0) return;
+    if (queue.size + deploymentQueue.size === 0) return;
     for (let free = LANES - lanes; free > 0; free -= 1) void lane();
   }
 
@@ -373,6 +404,7 @@ function createHomeGithub({ run = runFile, log = () => {}, now = Date.now, file 
       ...(counts.pulls ? notePulls(entry.facts.pulls, counts.pulls) : {}),
     };
     if (alerts) Object.assign(entry, { alerts, alertsAt: now() });
+    if (Array.isArray(counts.deployments)) Object.assign(entry, { deployments: counts.deployments, deploymentsAt: now() });
     tellWindows();
     save();
   }
