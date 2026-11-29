@@ -13,6 +13,7 @@ const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { isChatWidth } = require("./chat-width");
+const { PROJECT_ID } = require("./hidden-projects");
 
 const INSTANCE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_FILE_BYTES = 256 * 1024;
@@ -27,6 +28,7 @@ const DEFAULTS = Object.freeze({
   boringDoneShelf: false,
   boringPlainPinned: false,
   homePage: false,
+  hiddenProjects: Object.freeze([]),
 });
 const BOOLEAN_KEYS = new Set(["rtlLayout", "repoStatus", "usageLimits", "boringWorkingShelf", "boringDoneShelf", "boringPlainPinned", "homePage"]);
 
@@ -59,9 +61,9 @@ function sameFile(a, b) {
 // The values the page may see, built only from the allowed keys.
 function pick(raw) {
   const source = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-  const hidden = Array.isArray(source.usageHiddenAccounts)
-    ? [...new Set(source.usageHiddenAccounts.filter((id) => typeof id === "string" && INSTANCE_ID.test(id)))]
-    : [];
+  const validIds = (list, pattern) =>
+    Array.isArray(list) ? [...new Set(list.filter((id) => typeof id === "string" && pattern.test(id)))] : [];
+  const hidden = validIds(source.usageHiddenAccounts, INSTANCE_ID);
   return {
     rtlLayout: typeof source.rtlLayout === "boolean" ? source.rtlLayout : DEFAULTS.rtlLayout,
     repoStatus: typeof source.repoStatus === "boolean" ? source.repoStatus : DEFAULTS.repoStatus,
@@ -73,6 +75,7 @@ function pick(raw) {
     boringDoneShelf: typeof source.boringDoneShelf === "boolean" ? source.boringDoneShelf : DEFAULTS.boringDoneShelf,
     boringPlainPinned: typeof source.boringPlainPinned === "boolean" ? source.boringPlainPinned : DEFAULTS.boringPlainPinned,
     homePage: typeof source.homePage === "boolean" ? source.homePage : DEFAULTS.homePage,
+    hiddenProjects: validIds(source.hiddenProjects, PROJECT_ID),
   };
 }
 
@@ -144,6 +147,14 @@ function applyChange(raw, message) {
     if (message.hidden) hidden.add(message.id);
     else hidden.delete(message.id);
     next.usageHiddenAccounts = [...hidden];
+    return next;
+  }
+  if (message.type === "hideProject") {
+    if (typeof message.id !== "string" || !PROJECT_ID.test(message.id) || typeof message.hidden !== "boolean") return null;
+    const hidden = new Set(pick(raw).hiddenProjects);
+    if (message.hidden) hidden.add(message.id);
+    else hidden.delete(message.id);
+    next.hiddenProjects = [...hidden];
     return next;
   }
   return null;

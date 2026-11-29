@@ -9,7 +9,7 @@
 
 function homeView({
   React, useProjects, useThreads, useBootstrapped, useNewThread, useRouter, useEnvironments,
-  projectReference, Frame, focusProps, Header, electron, main, frameClass, css, rowIcons,
+  projectReference, Frame, focusProps, Header, electron, main, frameClass, css, rowIcons, hiddenProjects = [],
 }) {
   const h = React.createElement;
   const OLD_MS = 14 * 24 * 60 * 60 * 1000;
@@ -1179,12 +1179,11 @@ function homeView({
     }
   }
 
-  // T3 Code's component starts a draft as soon as there is a project, so it
-  // shows only when no project can still arrive.
   return function Home({ native }) {
-    const projects = useProjects().filter((project) => project.archivedAt == null);
+    const active = useProjects().filter((project) => project.archivedAt == null);
+    const projects = active.filter((project) => !hiddenProjects.includes(project.id));
     const bootstrapped = useBootstrapped();
-    if (projects.length > 0) return h(Boundary, { native }, h(Page, { projects, complete: bootstrapped }));
+    if (active.length > 0) return h(Boundary, { native }, h(Page, { projects, complete: bootstrapped }));
     return bootstrapped ? h(native) : null;
   };
 }

@@ -133,6 +133,7 @@ $requiredFiles = @(
     (Join-Path $sourceDirectory "pull-request-rows.js"),
     (Join-Path $sourceDirectory "home-github.js"),
     (Join-Path $sourceDirectory "home-workflows.js"),
+    (Join-Path $sourceDirectory "hidden-projects.js"),
     (Join-Path $sourceDirectory "home-route.js"),
     (Join-Path $sourceDirectory "home-view.js"),
     (Join-Path $sourceDirectory "updates.js"),

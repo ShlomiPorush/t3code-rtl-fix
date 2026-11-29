@@ -38,6 +38,7 @@ function pageMain(config) {
   var state = {
     settings: null,
     accounts: [],
+    projects: null,
     repoStatusAvailable: false,
     problem: null,
     error: null,
@@ -605,6 +606,7 @@ function pageMain(config) {
 
   var listbox = null;
   var listTrigger = null;
+  var listSpec = null;
 
   function sw(on, disabled, label, onToggle) {
     var button = el("button", "t3x-switch");
@@ -685,20 +687,54 @@ function pageMain(config) {
     renderSection();
   }
 
-  function accountsLabel() {
-    var listed = state.accounts;
-    var hidden = new Set(state.settings.usageHiddenAccounts || []);
-    var shown = listed.filter(function (account) {
-      return !hidden.has(account.id);
-    }).length;
-    if (!listed.length) return "No accounts";
-    return shown === listed.length ? "All accounts" : shown + " of " + listed.length + " accounts";
+  function pickerSpec(key) {
+    if (key === "projects") {
+      return {
+        key: key,
+        id: "t3-extras-projects",
+        label: "Projects shown in the sidebar and on Home",
+        message: "hideProject",
+        hidden: new Set(state.settings.hiddenProjects || []),
+        groups: [{ title: null, items: (state.projects || []).map(function (project, index, all) {
+          var shared = all.some(function (other) {
+            return other !== project && other.title === project.title;
+          });
+          return { id: project.id, name: project.title, note: shared ? project.root : "" };
+        }) }],
+      };
+    }
+    var groups = new Map();
+    state.accounts.forEach(function (account) {
+      if (!groups.has(account.provider)) groups.set(account.provider, []);
+      groups.get(account.provider).push({ id: account.id, name: account.name, note: account.windows.length ? "" : "No usage data" });
+    });
+    return {
+      key: "accounts",
+      id: "t3-extras-accounts",
+      label: "Accounts shown in the sidebar",
+      message: "hideAccount",
+      hidden: new Set(state.settings.usageHiddenAccounts || []),
+      groups: Array.from(groups.keys()).map(function (provider) {
+        return { title: provider, items: groups.get(provider) };
+      }),
+    };
   }
 
+  function pickerLabel(spec, noun) {
+    var items = spec.groups.reduce(function (all, group) {
+      return all.concat(group.items);
+    }, []);
+    var shown = items.filter(function (item) {
+      return !spec.hidden.has(item.id);
+    }).length;
+    if (!items.length) return "No " + noun;
+    return shown === items.length ? "All " + noun : shown + " of " + items.length + " " + noun;
+  }
 
   function closeList(returnFocus) {
     if (listbox && listbox.isConnected) listbox.remove();
     listbox = null;
+    listSpec = null;
     if (listTrigger) {
       listTrigger.setAttribute("aria-expanded", "false");
       if (returnFocus) listTrigger.focus();
@@ -708,38 +744,38 @@ function pageMain(config) {
   function openList(trigger, focusId) {
     closeList(false);
     listTrigger = trigger;
-    var hidden = new Set(state.settings.usageHiddenAccounts || []);
+    var spec = pickerSpec(trigger.dataset.list);
+    listSpec = spec;
     listbox = el("div", "t3x-list");
     listbox.setAttribute("role", "listbox");
     listbox.setAttribute("aria-multiselectable", "true");
-    listbox.setAttribute("aria-label", "Accounts shown in the sidebar");
-    listbox.id = "t3-extras-accounts";
-    // A Map, so a provider named like an object property groups normally.
-    var groups = new Map();
-    state.accounts.forEach(function (account) {
-      if (!groups.has(account.provider)) groups.set(account.provider, []);
-      groups.get(account.provider).push(account);
-    });
-    var order = Array.from(groups.keys());
+    listbox.setAttribute("aria-label", spec.label);
+    listbox.id = spec.id;
     var options = [];
-    order.forEach(function (provider) {
+    spec.groups.forEach(function (entry) {
       var group = el("div", "t3x-group");
       group.setAttribute("role", "group");
-      group.setAttribute("aria-label", provider);
-      group.appendChild(el("div", "t3x-group-title", provider));
-      groups.get(provider).forEach(function (account) {
+      if (entry.title !== null) {
+        group.setAttribute("aria-label", entry.title);
+        group.appendChild(el("div", "t3x-group-title", entry.title));
+      }
+      entry.items.forEach(function (item) {
         var option = el("div", "t3x-option");
         option.setAttribute("role", "option");
         option.tabIndex = -1;
-        option.setAttribute("aria-selected", hidden.has(account.id) ? "false" : "true");
-        option.dataset.id = account.id;
+        option.setAttribute("aria-selected", spec.hidden.has(item.id) ? "false" : "true");
+        option.dataset.id = item.id;
         var box = el("span", "t3x-check");
         box.appendChild(icon("", "M20 6 9 17l-5-5"));
         option.appendChild(box);
-        var name = el("span", "t3x-option-name", account.name);
+        var name = el("span", "t3x-option-name", item.name);
         name.dir = "auto";
         option.appendChild(name);
-        if (!account.windows.length) option.appendChild(el("span", "t3x-option-note", "No usage data"));
+        if (item.note) {
+          var note = el("span", "t3x-option-note", item.note);
+          note.title = item.note;
+          option.appendChild(note);
+        }
         option.addEventListener("click", function (event) {
           if (!event.isTrusted) return;
           toggle(option);
@@ -769,13 +805,10 @@ function pageMain(config) {
     });
     trigger.setAttribute("aria-expanded", "true");
     trigger.parentElement.appendChild(listbox);
-    // Opens upward when the room below the trigger, in the window and in the
-    // scrolling settings page, is too short.
     var scroller = trigger.closest("[data-settings-page-scroll]");
     var bottom = Math.min(window.innerHeight, scroller ? scroller.getBoundingClientRect().bottom : window.innerHeight);
     var triggerRect = trigger.getBoundingClientRect();
     if (triggerRect.bottom + 4 + listbox.offsetHeight > bottom - 8 && triggerRect.top - 4 - listbox.offsetHeight > 8) listbox.classList.add("t3x-up");
-    // The focus returns to the same account, or to the first one.
     var target = options.find(function (option) {
       return option.dataset.id === focusId;
     }) || options[0];
@@ -784,8 +817,36 @@ function pageMain(config) {
 
   function toggle(option) {
     if (state.busy || !state.settings || !state.settings.writable) return;
+    if (!listSpec) return;
     var shown = option.getAttribute("aria-selected") === "true";
-    change({ type: "hideAccount", id: option.dataset.id, hidden: shown });
+    change({ type: listSpec.message, id: option.dataset.id, hidden: shown });
+  }
+
+  function picker(key, noun, disabled) {
+    var spec = pickerSpec(key);
+    var wrap = el("div", "t3x-select");
+    var trigger = el("button", "t3x-trigger");
+    trigger.type = "button";
+    trigger.dataset.list = key;
+    trigger.setAttribute("aria-haspopup", "listbox");
+    trigger.setAttribute("aria-expanded", "false");
+    trigger.setAttribute("aria-controls", spec.id);
+    trigger.disabled = disabled;
+    trigger.appendChild(el("span", "", pickerLabel(spec, noun)));
+    trigger.appendChild(icon("t3x-caret", "m6 9 6 6 6-6"));
+    trigger.addEventListener("click", function (event) {
+      if (!event.isTrusted) return;
+      if (listbox && listTrigger === trigger) closeList(false);
+      else openList(trigger, null);
+    });
+    trigger.addEventListener("keydown", function (event) {
+      if (event.key === "ArrowDown" && !trigger.disabled) {
+        event.preventDefault();
+        openList(trigger, null);
+      }
+    });
+    wrap.appendChild(trigger);
+    return wrap;
   }
 
   function buildSection() {
@@ -830,28 +891,7 @@ function pageMain(config) {
         change({ type: "set", key: "usageLimits", value: value });
       }),
     ));
-    var wrap = el("div", "t3x-select");
-    var trigger = el("button", "t3x-trigger");
-    trigger.type = "button";
-    trigger.setAttribute("aria-haspopup", "listbox");
-    trigger.setAttribute("aria-expanded", "false");
-    trigger.setAttribute("aria-controls", "t3-extras-accounts");
-    // A change in progress keeps the list open; toggle() waits for it.
-    trigger.disabled = !settings.writable || !settings.usageLimits || !state.accounts.length;
-    trigger.appendChild(el("span", "", accountsLabel()));
-    trigger.appendChild(icon("t3x-caret", "m6 9 6 6 6-6"));
-    trigger.addEventListener("click", function (event) {
-      if (!event.isTrusted) return;
-      if (listbox) closeList(false);
-      else openList(trigger, null);
-    });
-    trigger.addEventListener("keydown", function (event) {
-      if (event.key === "ArrowDown" && !trigger.disabled) {
-        event.preventDefault();
-        openList(trigger, null);
-      }
-    });
-    wrap.appendChild(trigger);
+    var wrap = picker("accounts", "accounts", !settings.writable || !settings.usageLimits || !state.accounts.length);
     var accountsDesc = state.problem === "provider-list-unreadable"
       ? "Could not read T3 Code's provider list."
       : state.problem === "wsl-only"
@@ -875,6 +915,13 @@ function pageMain(config) {
       sw(settings.homePage === true, locked, "Home page", function (value) {
         change({ type: "set", key: "homePage", value: value });
       }),
+    ));
+    card.appendChild(settingRow(
+      "Projects",
+      state.projects
+        ? "Choose the projects shown in the sidebar and on Home. A hidden project stays in T3 Code: its threads keep running, and new threads can start in it. A change reloads the window."
+        : "Could not read T3 Code's projects.",
+      picker("projects", "projects", !settings.writable || !state.projects || !state.projects.length),
     ));
     card.appendChild(settingRow(
       "Working section in the boring sidebar",
@@ -941,6 +988,10 @@ function pageMain(config) {
 
   var sectionSignature = "";
 
+  function focusKey(element) {
+    return element.getAttribute("aria-label") || (element.dataset && element.dataset.list) || element.className;
+  }
+
   function renderSection() {
     var onLabs = route().indexOf("/settings/labs") === 0;
     var scroll = onLabs && state.settings ? document.querySelector("[data-settings-page-scroll]") : null;
@@ -954,7 +1005,7 @@ function pageMain(config) {
     }
     var signature = JSON.stringify([state.settings, state.accounts.map(function (a) {
       return [a.id, a.name, a.provider, a.windows.length > 0];
-    }), state.repoStatusAvailable, state.problem, state.error, !!state.update]);
+    }), state.projects, state.repoStatusAvailable, state.problem, state.error, !!state.update]);
     var current = container.querySelector(":scope > [" + SECTION + "]");
     if (current && !mine.has(current)) {
       current.remove();
@@ -969,7 +1020,8 @@ function pageMain(config) {
     var focusedOption = listbox && listbox.contains(document.activeElement) && document.activeElement.dataset
       ? document.activeElement.dataset.id || ""
       : null;
-    var hadFocus = current && current.contains(document.activeElement) ? document.activeElement.getAttribute("aria-label") || document.activeElement.className : null;
+    var openKey = listSpec ? listSpec.key : null;
+    var hadFocus = current && current.contains(document.activeElement) ? focusKey(document.activeElement) : null;
     closeList(false);
     var next = buildSection();
     mine.add(next);
@@ -977,11 +1029,11 @@ function pageMain(config) {
     else container.appendChild(next);
     if (next !== container.lastElementChild) container.appendChild(next);
     sectionSignature = signature;
-    var trigger = next.querySelector(".t3x-trigger");
+    var trigger = openKey ? next.querySelector('.t3x-trigger[data-list="' + openKey + '"]') : null;
     if (focusedOption !== null && trigger && !trigger.disabled) openList(trigger, focusedOption);
     else if (hadFocus) {
       var again = Array.prototype.find.call(next.querySelectorAll("button"), function (button) {
-        return (button.getAttribute("aria-label") || button.className) === hadFocus;
+        return focusKey(button) === hadFocus;
       });
       if (again) again.focus({ preventScroll: true });
     }
@@ -1034,6 +1086,7 @@ function pageMain(config) {
     }
     if (data.settings) state.settings = data.settings;
     if (Array.isArray(data.accounts)) state.accounts = data.accounts;
+    if ("projects" in data) state.projects = Array.isArray(data.projects) ? data.projects : null;
     if (typeof data.repoStatusAvailable === "boolean") state.repoStatusAvailable = data.repoStatusAvailable;
     if ("problem" in data) state.problem = data.problem;
     if ("update" in data) state.update = data.update;
@@ -1271,7 +1324,7 @@ const PAGE_CSS = `
 .t3x-option[aria-selected="true"] .t3x-check { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
 .t3x-option[aria-selected="true"] .t3x-check svg { visibility: visible; }
 .t3x-option-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.t3x-option-note { font-size: .75rem; color: var(--t3x-muted); }
+.t3x-option-note { flex: 0 1 auto; min-width: 0; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; font-size: .75rem; color: var(--t3x-muted); }
 .t3x-error { margin: 0; padding: .75rem 1rem; color: var(--destructive); }
 `;
 

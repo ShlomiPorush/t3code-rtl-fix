@@ -31,6 +31,7 @@
 const { ROUTE_URL, ROUTE_URL_PATTERN, patchHomeRoute } = require("./home-route");
 const { CARDS_URL, CARDS_URL_PATTERN, patchCardAlignment, patchSidebarPopups } = require("./sidebar-popups");
 const { patchCardRows, patchMainRows } = require("./pull-request-rows");
+const { patchHiddenProjects } = require("./hidden-projects");
 
 const ID = "[\\w$]+";
 const URL_PATTERN = "t3code://app/assets/main-*.js";
@@ -554,7 +555,7 @@ async function forgetScripts(send, sessionId) {
   await send("Network.setCacheDisabled", { cacheDisabled: false }, sessionId);
 }
 
-function createWorkingShelfService({ send, sections, home = () => false, log = () => {} } = {}) {
+function createWorkingShelfService({ send, sections, home = () => false, hidden = () => [], log = () => {} } = {}) {
   const logged = new Set();
   const logOnce = (message) => {
     if (logged.has(message)) return;
@@ -591,6 +592,9 @@ function createWorkingShelfService({ send, sections, home = () => false, log = (
       ...(isOn(wanted) ? [{ name: "sidebar", patch: (code) => patchSidebar(code, wanted), changed: "changed in the boring sidebar" }] : []),
       { name: "sidebar popup", patch: patchSidebarPopups, changed: "the sidebar's popups open toward the conversation" },
       { name: "issue row", patch: patchMainRows, changed: pullRequestRows },
+      ...(hidden().length > 0
+        ? [{ name: "hidden projects", patch: (code) => patchHiddenProjects(code, hidden()), changed: "the hidden projects left the sidebar" }]
+        : []),
     ]);
   }
   function patchCards(text) {
@@ -601,7 +605,7 @@ function createWorkingShelfService({ send, sections, home = () => false, log = (
   }
   const scripts = {
     sidebar: { name: "sidebar", isOn: () => true, patch: patchMain },
-    home: { name: "start page", isOn: home, patch: (text) => (home() ? patchHomeRoute(text) : null), changed: "the Home page was added" },
+    home: { name: "start page", isOn: home, patch: (text) => (home() ? patchHomeRoute(text, hidden()) : null), changed: "the Home page was added" },
     cards: { name: "card", isOn: () => true, patch: patchCards },
   };
 

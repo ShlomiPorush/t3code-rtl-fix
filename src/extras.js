@@ -29,6 +29,7 @@ function createExtrasService({
   updates = null,
   homeGithub = null,
   homeWorkflows = null,
+  projects = null,
   protocol = "t3code:",
 } = {}) {
   const sessions = new Map();
@@ -78,6 +79,23 @@ function createExtrasService({
       }));
   }
 
+  function projectsFor(listed, settings) {
+    if (!listed) return null;
+    const known = new Set(listed.map((project) => project.id));
+    const lost = settings.hiddenProjects.filter((id) => !known.has(id)).map((id) => ({ id, title: id, root: "" }));
+    return [...listed, ...lost];
+  }
+
+  function readProjects() {
+    if (!projects) return null;
+    try {
+      return projects();
+    } catch (error) {
+      logOnce(`the projects could not be read: ${error.message}`);
+      return null;
+    }
+  }
+
   function pageSettings() {
     const settings = store.get();
     return {
@@ -90,6 +108,7 @@ function createExtrasService({
       boringDoneShelf: settings.boringDoneShelf,
       boringPlainPinned: settings.boringPlainPinned,
       homePage: settings.homePage,
+      hiddenProjects: settings.hiddenProjects,
       writable: settings.writable,
       problem: settings.problem,
     };
@@ -120,6 +139,7 @@ function createExtrasService({
     } catch {
       logOnce("usage could not be read");
     }
+    const listedProjects = readProjects();
     // The settings are read when the data is sent, so a change made by
     // another window meanwhile is not undone here.
     await push(sessionId, start, () => {
@@ -129,6 +149,7 @@ function createExtrasService({
         settings,
         accounts: accountsFor(usage.accounts, settings),
         problem: usage.problem,
+        projects: projectsFor(listedProjects, settings),
         repoStatusAvailable: repoStatusAvailable(),
         update: updates?.get() ?? null,
       };
@@ -214,7 +235,7 @@ function createExtrasService({
     if (message.type === "updateShown") await updates?.shown();
     else if (message.type === "checkUpdate") await updates?.check();
     else if (message.type === "installUpdate") await updates?.install();
-    else if (message.type === "set" || message.type === "hideAccount") {
+    else if (message.type === "set" || message.type === "hideAccount" || message.type === "hideProject") {
       const result = await store.change(message);
       // The answer depends only on the disk. Other windows get the new
       // settings without this one waiting on them.
