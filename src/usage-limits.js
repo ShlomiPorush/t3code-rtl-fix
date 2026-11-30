@@ -4,11 +4,6 @@
 // provider caches, <T3 home>/caches/<instance id>.json. T3 Code writes them;
 // this module only reads them.
 //
-// Each cache also holds account and setup data. Only these fields are kept:
-// instanceId, driver, displayName, accentColor, and the usageLimits windows'
-// label, usedPercent, and resetsAt, with usageLimits.checkedAt. Nothing else
-// is logged, kept, or sent to the page.
-//
 // T3 Code's settings file gives only each instance's id and driver, to drop a
 // cache whose id now belongs to another provider.
 
@@ -97,6 +92,21 @@ const parseTime = (value) => {
   return Number.isFinite(time) ? time : null;
 };
 
+const count = (value) => (Number.isInteger(value) && value >= 0 ? value : null);
+
+function projectResets(credits) {
+  if (!credits || typeof credits !== "object" || count(credits.availableCount) === null) return null;
+  const nextExpiresAt = parseTime(credits.nextExpiresAt);
+  if (credits.nextExpiresAt != null && nextExpiresAt === null) return null;
+  const options = [];
+  for (const option of Array.isArray(credits.options) ? credits.options.slice(0, 16) : []) {
+    const label = option && typeof option === "object" ? shortText(option.label) : null;
+    if (!label || count(option.availableCount) === null) continue;
+    options.push({ label, count: option.availableCount, expiresAt: parseTime(option.expiresAt) });
+  }
+  return { count: credits.availableCount, nextExpiresAt, options };
+}
+
 // The kept fields of one cache, or null when its identity does not match.
 function projectCache(id, cache) {
   if (!cache || cache.instanceId !== id) return null;
@@ -136,6 +146,7 @@ function projectCache(id, cache) {
     reportsUsage: !!usage && !usage.unavailable && Array.isArray(usage.windows),
     checkedAt: usage ? parseTime(usage.checkedAt) : null,
     windows,
+    resets: usage ? projectResets(usage.resetCredits) : null,
   };
 }
 
@@ -239,6 +250,8 @@ function createUsageReader({ t3Home, fileSystem = fs, log = () => {}, now = Date
       const windows = account.windows.filter((window) => window.resetsAt === null || window.resetsAt > time);
       const fresh = account.checkedAt !== null && time - account.checkedAt <= MAX_DATA_AGE_MS && account.checkedAt <= time + 5 * 60 * 1000;
       const hasData = fresh && windows.length > 0;
+      const resets = account.resets;
+      const resetsKnown = fresh && resets && resets.count > 0 && (resets.nextExpiresAt === null || resets.nextExpiresAt > time);
       // A default or project-only instance has no entry in T3 Code's
       // settings, so it is listed while it has data. A removed instance
       // leaves once its data is old.
@@ -252,6 +265,8 @@ function createUsageReader({ t3Home, fileSystem = fs, log = () => {}, now = Date
         reportsUsage: account.reportsUsage,
         checkedAt: hasData ? account.checkedAt : null,
         windows: hasData ? windows : [],
+        resets: resetsKnown ? resets : null,
+        configured: drivers.has(id),
       });
     }
     // An account in T3 Code's list that has no cache yet, or no usage section,
@@ -263,14 +278,13 @@ function createUsageReader({ t3Home, fileSystem = fs, log = () => {}, now = Date
     const listed = new Set(accounts.map((account) => account.id));
     for (const [id, driver] of drivers) {
       if (listed.has(id) || typeof driver !== "string" || !DRIVER.test(driver)) continue;
-      accounts.push({ id, driver, provider: providerLabel(driver), name: id, accent: null, reportsUsage: reporting.has(driver), checkedAt: null, windows: [] });
+      accounts.push({ id, driver, provider: providerLabel(driver), name: id, accent: null, reportsUsage: reporting.has(driver), checkedAt: null, windows: [], resets: null, configured: true });
     }
     for (const account of accounts) if (reporting.has(account.driver)) account.reportsUsage = true;
     // By provider, then by the name shown, with numbers in order: Claude 1
     // before Claude 2, Codex Ai before Codex Ai2.
     const compare = (a, b) => String(a).localeCompare(String(b), "en", { numeric: true, sensitivity: "base" });
     accounts.sort((a, b) => compare(a.provider, b.provider) || compare(a.name, b.name) || compare(a.id, b.id));
-    for (const account of accounts) delete account.driver;
     return { accounts, problem: null };
   }
 

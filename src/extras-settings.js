@@ -1,13 +1,5 @@
 "use strict";
 
-// The Extras settings: the add-on's own settings.json beside the launcher.
-// The page changes one setting per message. Every change goes through one
-// queue that reads the file again, applies the change, and replaces the file
-// atomically, so two quick changes never overwrite each other.
-//
-// Unknown keys in the file stay in the file but never leave this module. A
-// file that cannot be parsed is never overwritten.
-
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -17,6 +9,7 @@ const { PROJECT_ID } = require("./hidden-projects");
 
 const INSTANCE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_FILE_BYTES = 256 * 1024;
+const PREFERRED_FILE = "preferred-accounts.json";
 
 const DEFAULTS = Object.freeze({
   rtlLayout: true,
@@ -160,22 +153,50 @@ function applyChange(raw, message) {
   return null;
 }
 
+function pickPreferred(raw) {
+  const preferred = raw && typeof raw === "object" && !Array.isArray(raw) ? raw.preferred : null;
+  if (!preferred || typeof preferred !== "object" || Array.isArray(preferred)) return {};
+  return Object.fromEntries(
+    Object.entries(preferred).filter(([driver, id]) => INSTANCE_ID.test(driver) && typeof id === "string" && INSTANCE_ID.test(id)),
+  );
+}
+
+function applyPreferred(raw, message) {
+  if (!message || message.type !== "setPreferred") return null;
+  if (typeof message.driver !== "string" || !INSTANCE_ID.test(message.driver)) return null;
+  if (message.id !== null && (typeof message.id !== "string" || !INSTANCE_ID.test(message.id))) return null;
+  const entries = Object.entries(pickPreferred(raw)).filter(([driver]) => driver !== message.driver);
+  if (message.id !== null) entries.push([message.driver, message.id]);
+  return { preferred: Object.fromEntries(entries) };
+}
+
+const FILES = {
+  settings: { name: "settings.json", apply: applyChange, unreadable: "unreadable-file" },
+  preferred: { name: PREFERRED_FILE, apply: applyPreferred, unreadable: "unreadable-preferred" },
+};
+
+function readKind(folder, kind) {
+  const result = readFile(path.join(folder, FILES[kind].name));
+  return result.problem ? { ...result, problem: FILES[kind].unreadable } : result;
+}
+
 function createSettingsStore({
   directory,
   t3Home = resolveT3Home(),
   log = () => {},
   fileSystem = fs,
 } = {}) {
-  const filePath = path.join(directory, "settings.json");
   const listeners = new Set();
-  let state = readFile(filePath);
+  const states = { settings: readKind(directory, "settings"), preferred: readKind(directory, "preferred") };
   let queue = Promise.resolve();
 
-  if (state.problem) log("Extras settings: settings.json could not be read; changes are off until it is fixed or deleted");
+  for (const kind of Object.keys(FILES)) {
+    if (states[kind].problem) log(`Extras settings: ${FILES[kind].name} could not be read; changes to it are off until it is fixed or deleted`);
+  }
 
   // Resolves the real folders now, for each write, so a folder that moved or
   // became a link since the start is checked again.
-  function verifiedFolder() {
+  function verifiedFolder(name) {
     let folder;
     let home;
     try {
@@ -210,7 +231,7 @@ function createSettingsStore({
       } catch {
         return { problem: "path-unverified" };
       }
-      const ours = path.join(folder, "settings.json");
+      const ours = path.join(folder, name);
       let oursReal = ours;
       if (fileSystem.existsSync(ours)) {
         try {
@@ -224,8 +245,8 @@ function createSettingsStore({
     return { folder };
   }
 
-  function writeAtomically(folder, raw) {
-    const target = path.join(folder, "settings.json");
+  function writeAtomically(folder, name, raw) {
+    const target = path.join(folder, name);
     let text;
     try {
       // Deeply nested unknown keys can make this throw.
@@ -239,7 +260,7 @@ function createSettingsStore({
     try {
       mode = fileSystem.statSync(target).mode & 0o777;
     } catch {}
-    const temp = path.join(folder, `.settings.${crypto.randomBytes(6).toString("hex")}.tmp`);
+    const temp = path.join(folder, `.${name}.${crypto.randomBytes(6).toString("hex")}.tmp`);
     let handle = null;
     try {
       handle = fileSystem.openSync(temp, "wx", mode);
@@ -270,42 +291,52 @@ function createSettingsStore({
     }
   }
 
+  const allowed = () => JSON.stringify([pick(states.settings.raw), pickPreferred(states.preferred.raw)]);
+
   // Replaces the state, and tells the listeners when an allowed value changed.
-  function setState(next) {
-    const before = JSON.stringify(pick(state.raw));
-    state = next;
-    if (JSON.stringify(pick(state.raw)) !== before) notify(snapshot());
+  function setState(kind, next) {
+    const before = allowed();
+    states[kind] = next;
+    if (allowed() !== before) notify(snapshot());
   }
 
-  // Reads the file again, so a file fixed or changed by hand applies without
-  // a restart.
   function reload() {
-    setState(readFile(filePath));
+    for (const kind of Object.keys(FILES)) setState(kind, readKind(directory, kind));
     return snapshot();
   }
 
   function snapshot() {
-    return { ...pick(state.raw), writable: state.writable, problem: state.problem };
+    const { settings, preferred } = states;
+    return {
+      ...pick(settings.raw),
+      writable: settings.writable,
+      problem: settings.problem,
+      preferredAccounts: pickPreferred(preferred.raw),
+      preferredWritable: preferred.writable,
+      preferredProblem: preferred.problem,
+    };
   }
 
   // Resolves to { ok, settings, error }. The answer depends only on the disk.
   function change(message) {
+    const kind = message && message.type === "setPreferred" ? "preferred" : "settings";
+    const { name, apply } = FILES[kind];
     const run = () => {
-      const verified = verifiedFolder();
+      const verified = verifiedFolder(name);
       if (verified.problem) return { ok: false, error: verified.problem, settings: snapshot() };
-      const current = readFile(path.join(verified.folder, "settings.json"));
+      const current = readKind(verified.folder, kind);
       if (!current.writable) {
-        setState(current);
+        setState(kind, current);
         return { ok: false, error: current.problem, settings: snapshot() };
       }
-      const next = applyChange(current.raw, message);
+      const next = apply(current.raw, message);
       if (!next) return { ok: false, error: "invalid", settings: snapshot() };
-      if (!writeAtomically(verified.folder, next)) {
-        setState(current);
-        log("Extras settings: settings.json could not be written");
+      if (!writeAtomically(verified.folder, name, next)) {
+        setState(kind, current);
+        log(`Extras settings: ${name} could not be written`);
         return { ok: false, error: "write-failed", settings: snapshot() };
       }
-      setState({ raw: next, writable: true, problem: null });
+      setState(kind, { raw: next, writable: true, problem: null });
       return { ok: true, error: null, settings: snapshot() };
     };
     // Any failure answers, so the page never waits for an answer that does
@@ -335,7 +366,9 @@ function createSettingsStore({
 
 module.exports = {
   INSTANCE_ID,
+  PREFERRED_FILE,
   applyChange,
+  applyPreferred,
   createSettingsStore,
   pick,
   resolveT3Home,

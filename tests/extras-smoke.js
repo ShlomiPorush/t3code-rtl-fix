@@ -58,16 +58,21 @@ const server = http.createServer((request, response) => {
 
 const NOW = Date.now();
 const accounts = [
-  { id: "claudeAgent", provider: "Claude", name: "Claude 1", accent: "#e06d14", checkedAt: NOW - 60000, windows: [
+  { id: "claudeAgent", driver: "claudeAgent", configured: true, provider: "Claude", name: "Claude 1", accent: "#e06d14", checkedAt: NOW - 60000, windows: [
     { label: "Weekly", usedPercent: 100, resetsAt: NOW + 21 * 3600000, windowDurationMins: 10080 },
     { label: "Weekly · Fable", usedPercent: 41, resetsAt: NOW + 21 * 3600000, windowDurationMins: 10080 },
-  ] },
-  { id: "claude_ai2", provider: "Claude", name: "Claude 2", accent: "#cc1717", checkedAt: NOW - 60000, windows: [{ label: "Weekly", usedPercent: 83, resetsAt: NOW + 38 * 3600000 }] },
-  { id: "codex", provider: "Codex", name: "Codex Ai", accent: "#2dc666", checkedAt: NOW - 60000, windows: [{ label: "Monthly", usedPercent: 7, resetsAt: null }] },
-  { id: "ai2", provider: "Codex", name: "Codex Ai2", accent: "#1d4db5", checkedAt: NOW - 60000, windows: [{ label: "Weekly", usedPercent: 29, resetsAt: NOW + 24 * 3600000 }] },
+  ], resets: null },
+  { id: "claude_ai2", driver: "claudeAgent", configured: true, provider: "Claude", name: "Claude 2", accent: "#cc1717", checkedAt: NOW - 60000, windows: [{ label: "Weekly", usedPercent: 83, resetsAt: NOW + 38 * 3600000 }], resets: {
+    count: 2, nextExpiresAt: NOW + 10 * 86400000, options: [
+      { label: "Weekly reset", count: 1, expiresAt: NOW + 10 * 86400000 },
+      { label: "Fable reset", count: 1, expiresAt: NOW + 99 * 86400000 },
+    ],
+  } },
+  { id: "codex", driver: "codex", configured: true, provider: "Codex", name: "Codex Ai", accent: "#2dc666", checkedAt: NOW - 60000, windows: [{ label: "Monthly", usedPercent: 7, resetsAt: null }], resets: null },
+  { id: "ai2", driver: "codex", configured: true, provider: "Codex", name: "Codex Ai2", accent: "#1d4db5", checkedAt: NOW - 60000, windows: [{ label: "Weekly", usedPercent: 29, resetsAt: NOW + 24 * 3600000 }], resets: { count: 4, nextExpiresAt: NOW + 3 * 3600000 + 60000, options: [] } },
   // A provider named like an object property, which reports usage but has
   // no open window: it is in the account list, not in the chips.
-  { id: "odd", provider: "constructor", name: "Odd", accent: null, reportsUsage: true, checkedAt: null, windows: [] },
+  { id: "odd", driver: "constructor", configured: true, provider: "constructor", name: "Odd", accent: null, reportsUsage: true, checkedAt: null, windows: [], resets: null },
 ];
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "t3-extras-smoke-"));
@@ -77,6 +82,8 @@ const t3Home = path.join(root, "t3home");
 fs.mkdirSync(fixDirectory);
 fs.mkdirSync(path.join(t3Home, "userdata"), { recursive: true });
 const settingsFile = path.join(fixDirectory, "settings.json");
+const preferredFile = path.join(fixDirectory, "preferred-accounts.json");
+fs.writeFileSync(preferredFile, JSON.stringify({ preferred: { codex: "ai2" } }));
 const versionFile = path.join(fixDirectory, "version.txt");
 fs.writeFileSync(versionFile, "1.8.0 first");
 let latest = { tag_name: "v1.8.0", body: "" };
@@ -252,6 +259,18 @@ async function run() {
   if (!pop.includes("Claude 2") || !pop.includes("Weekly · Fable") || !pop.includes("41%") || !pop.includes("resets in") || pop.includes("Checked")) {
     throw new Error(`Unexpected popover: ${pop}`);
   }
+  const marks = JSON.parse(await evaluate(sessionId, `JSON.stringify([...document.querySelectorAll("[data-t3-extras-usage-pop] .t3x-acct")].map((row) => [
+    row.querySelector(".t3x-acct-name").innerText.trim(),
+    !!row.querySelector('[role=img][aria-label="Preferred account"]'),
+    row.querySelector(".t3x-banked")?.innerText.replace(/\\s+/g, " ").trim() ?? null,
+  ]))`));
+  const expectedMarks = [
+    ["Claude 1", false, null],
+    ["Claude 2", false, "Banked: Weekly reset, Fable reset · next expires in 10d"],
+    ["Codex Ai", false, null],
+    ["Codex Ai2", true, "Banked: 4 resets · next expires in 3h 1m"],
+  ];
+  if (JSON.stringify(marks) !== JSON.stringify(expectedMarks)) throw new Error(`Unexpected preferred marks or banked resets: ${JSON.stringify(marks)}`);
   // Each limit has its own line, and the pace arrows follow T3 Code's rule:
   // 100% used with seven eighths of the week gone is ahead, 41% is under.
   const lines = JSON.parse(await evaluate(sessionId, `JSON.stringify([...document.querySelectorAll("[data-t3-extras-usage-pop] .t3x-window-line")].map((line) => [line.innerText.replace(/\\s+/g, " ").trim(), line.querySelector("[data-pace]")?.getAttribute("data-pace") ?? null]))`));
@@ -449,6 +468,52 @@ async function run() {
   if (!listOpen) throw new Error("The account list closed after a change");
   await press(sessionId, "Escape", "Escape", 27);
   await waitFor(sessionId, `!document.querySelector("[role=listbox]") && document.activeElement.classList.contains("t3x-trigger")`, "the list to close");
+
+  const PREFERRED = `[data-t3-extras-settings] .t3x-trigger[data-list="preferred"]`;
+  const preferredDisk = () => JSON.parse(fs.readFileSync(preferredFile, "utf8"));
+  if (await evaluate(sessionId, `document.querySelector(${JSON.stringify(PREFERRED)}).innerText.trim()`) !== "Codex Ai2") throw new Error("The preferred account is not on its button");
+  await clickOn(sessionId, PREFERRED);
+  await waitFor(sessionId, `document.activeElement && document.activeElement.getAttribute("role") === "option"`, "the preferred account list");
+  const preferredList = JSON.parse(await evaluate(sessionId, `JSON.stringify([...document.querySelectorAll("#t3-extras-preferred [role=option]")].map((option) => [option.querySelector(".t3x-option-name").innerText, option.getAttribute("aria-selected"), option.querySelector(".t3x-option-note")?.innerText ?? ""]))`));
+  const names = preferredList.map((entry) => entry[0] + ":" + entry[1]).join(",");
+  if (names !== "Claude 1:false,Claude 2:false,Codex Ai:false,Codex Ai2:true,Odd:false") throw new Error(`Unexpected preferred list: ${names}`);
+  if (!preferredList[1][2].startsWith("Weekly 83% · Banked: Weekly reset, Fable reset, next expires ")) throw new Error(`Unexpected note: ${preferredList[1][2]}`);
+  await evaluate(sessionId, `(document.querySelector("#t3-extras-preferred [role=option]").click(), 1)`);
+  await wait(300);
+  await Promise.all(handled);
+  if (JSON.stringify(preferredDisk()) !== '{"preferred":{"codex":"ai2"}}') throw new Error("A synthetic click chose an account");
+  await press(sessionId, " ", "Space", 32);
+  await waitFor(sessionId, `document.querySelector(${JSON.stringify(PREFERRED)}).innerText.trim() === "Claude 1, Codex Ai2"`, "Claude 1 chosen from the keyboard");
+  await Promise.all(handled);
+  if (JSON.stringify(preferredDisk()) !== '{"preferred":{"codex":"ai2","claudeAgent":"claudeAgent"}}') throw new Error(`Unexpected preferred file: ${JSON.stringify(preferredDisk())}`);
+  const codexOption = `[...document.querySelectorAll("#t3-extras-preferred [role=option]")].find((option) => option.dataset.id === "codex")`;
+  await evaluate(sessionId, `(${codexOption}.id = "t3x-test-codex", 1)`);
+  await clickOn(sessionId, "#t3x-test-codex");
+  await waitFor(sessionId, `document.querySelector(${JSON.stringify(PREFERRED)}).innerText.trim() === "Claude 1, Codex Ai"`, "Codex Ai in place of Codex Ai2");
+  await evaluate(sessionId, `(${codexOption}.id = "t3x-test-codex", 1)`);
+  await clickOn(sessionId, "#t3x-test-codex");
+  await waitFor(sessionId, `document.querySelector(${JSON.stringify(PREFERRED)}).innerText.trim() === "Claude 1"`, "Codex cleared");
+  await Promise.all(handled);
+  if (JSON.stringify(preferredDisk()) !== '{"preferred":{"claudeAgent":"claudeAgent"}}') throw new Error(`Unexpected preferred file after clearing: ${JSON.stringify(preferredDisk())}`);
+  await press(sessionId, "Escape", "Escape", 27);
+  await waitFor(sessionId, `!document.querySelector("[role=listbox]") && document.activeElement.dataset.list === "preferred"`, "the preferred list to close");
+
+  fs.writeFileSync(preferredFile, JSON.stringify({ preferred: { claudeAgent: "claudeAgent", codex: "gone" } }));
+  await evaluate(sessionId, `(window.dispatchEvent(new Event("focus")), 1)`);
+  await waitFor(sessionId, `document.querySelector(${JSON.stringify(PREFERRED)}).innerText.trim() === "Claude 1, gone"`, "the stored account that T3 Code no longer lists");
+  await clickOn(sessionId, PREFERRED);
+  await waitFor(sessionId, `!!document.querySelector('#t3-extras-preferred [role=option][data-id="gone"][aria-selected="true"]')`, "the not found option");
+  if (!(await evaluate(sessionId, `document.querySelector('#t3-extras-preferred [role=option][data-id="gone"]').innerText.includes("Not found")`))) throw new Error("The stored account is not marked as not found");
+  await clickOn(sessionId, '#t3-extras-preferred [role=option][data-id="gone"]');
+  await waitFor(sessionId, `document.querySelector(${JSON.stringify(PREFERRED)}).innerText.trim() === "Claude 1"`, "the not found account cleared");
+  await press(sessionId, "Escape", "Escape", 27);
+
+  fs.writeFileSync(preferredFile, "{ broken", "utf8");
+  await evaluate(sessionId, `(window.dispatchEvent(new Event("focus")), 1)`);
+  await waitFor(sessionId, `document.querySelector(${JSON.stringify(PREFERRED)}).disabled && document.querySelector("[data-t3-extras-settings]").innerText.includes("preferred-accounts.json could not be read")`, "the unreadable preferred file");
+  if (await evaluate(sessionId, `document.querySelector(${JSON.stringify(usageSwitch)}).disabled`)) throw new Error("An unreadable preferred file locked the settings");
+  if (fs.readFileSync(preferredFile, "utf8") !== "{ broken") throw new Error("A broken preferred file was overwritten");
+
   await evaluate(sessionId, `(go("/env/thread"), 1)`);
   await waitFor(sessionId, `(${STRIP_TEXT} || "").startsWith("100% 29%")`, "the chips without the hidden account");
 

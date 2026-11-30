@@ -58,7 +58,7 @@ function createExtrasService({
     // account whose data is old, keeps a row so that it can be shown again.
     const known = new Set(accounts.map((account) => account.id));
     const kept = [...hidden].filter((id) => !known.has(id)).map((id) => ({
-      id, provider: "Other", name: id, accent: null, reportsUsage: false, checkedAt: null, windows: [],
+      id, driver: null, provider: "Other", name: id, accent: null, reportsUsage: false, checkedAt: null, windows: [], resets: null, configured: false,
     }));
     return [...accounts, ...kept]
       // A hidden account of a provider that never reports usage, such as
@@ -66,6 +66,8 @@ function createExtrasService({
       .filter((account) => account.windows.length > 0 || account.reportsUsage || (hidden.has(account.id) && !known.has(account.id)))
       .map((account) => ({
         id: account.id,
+        driver: account.driver,
+        configured: account.configured,
         provider: account.provider,
         name: account.name,
         accent: account.accent,
@@ -76,6 +78,13 @@ function createExtrasService({
           resetsAt: window.resetsAt,
           windowDurationMins: window.windowDurationMins,
         })),
+        resets: account.resets
+          ? {
+              count: account.resets.count,
+              nextExpiresAt: account.resets.nextExpiresAt,
+              options: account.resets.options.map((option) => ({ label: option.label, count: option.count, expiresAt: option.expiresAt })),
+            }
+          : null,
       }));
   }
 
@@ -111,6 +120,9 @@ function createExtrasService({
       hiddenProjects: settings.hiddenProjects,
       writable: settings.writable,
       problem: settings.problem,
+      preferredAccounts: settings.preferredAccounts,
+      preferredWritable: settings.preferredWritable,
+      preferredProblem: settings.preferredProblem,
     };
   }
 
@@ -235,8 +247,10 @@ function createExtrasService({
     if (message.type === "updateShown") await updates?.shown();
     else if (message.type === "checkUpdate") await updates?.check();
     else if (message.type === "installUpdate") await updates?.install();
-    else if (message.type === "set" || message.type === "hideAccount" || message.type === "hideProject") {
-      const result = await store.change(message);
+    else if (message.type === "set" || message.type === "hideAccount" || message.type === "hideProject" || message.type === "setPreferred") {
+      const result = message.type === "setPreferred" && !(await choosable(message))
+        ? { ok: false, error: "unknown-account" }
+        : await store.change(message);
       // The answer depends only on the disk. Other windows get the new
       // settings without this one waiting on them.
       void push(sessionId, current, () => ({
@@ -247,6 +261,17 @@ function createExtrasService({
       }));
       if (result.ok) broadcast();
     }
+  }
+
+  async function choosable(message) {
+    if (message.id === null) return true;
+    let usage;
+    try {
+      usage = await reader.read();
+    } catch {
+      return false;
+    }
+    return usage.accounts.some((account) => account.id === message.id && account.driver === message.driver && account.configured);
   }
 
   function forget(sessionId) {
