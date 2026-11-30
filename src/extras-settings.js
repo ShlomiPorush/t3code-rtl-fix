@@ -194,8 +194,6 @@ function createSettingsStore({
     if (states[kind].problem) log(`Extras settings: ${FILES[kind].name} could not be read; changes to it are off until it is fixed or deleted`);
   }
 
-  // Resolves the real folders now, for each write, so a folder that moved or
-  // became a link since the start is checked again.
   function verifiedFolder(name) {
     let folder;
     let home;
@@ -214,9 +212,6 @@ function createSettingsStore({
         return { problem: "path-unverified" };
       }
     }
-    // T3 Code's settings file may be a link to this file, even one whose
-    // target does not exist yet: the first write would create it. lstat sees
-    // the link itself, and a link that cannot be resolved stops the write.
     const t3Settings = path.join(userdata, "settings.json");
     let t3Entry = null;
     try {
@@ -291,7 +286,7 @@ function createSettingsStore({
     }
   }
 
-  const allowed = () => JSON.stringify([pick(states.settings.raw), pickPreferred(states.preferred.raw)]);
+  const allowed = () => JSON.stringify(pick(states.settings.raw));
 
   // Replaces the state, and tells the listeners when an allowed value changed.
   function setState(kind, next) {
@@ -366,9 +361,7 @@ function createSettingsStore({
 
 module.exports = {
   INSTANCE_ID,
-  PREFERRED_FILE,
   applyChange,
-  applyPreferred,
   createSettingsStore,
   pick,
   resolveT3Home,

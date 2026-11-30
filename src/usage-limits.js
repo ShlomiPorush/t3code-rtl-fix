@@ -252,9 +252,6 @@ function createUsageReader({ t3Home, fileSystem = fs, log = () => {}, now = Date
       const hasData = fresh && windows.length > 0;
       const resets = account.resets;
       const resetsKnown = fresh && resets && resets.count > 0 && (resets.nextExpiresAt === null || resets.nextExpiresAt > time);
-      // A default or project-only instance has no entry in T3 Code's
-      // settings, so it is listed while it has data. A removed instance
-      // leaves once its data is old.
       if (!drivers.has(id) && !hasData) continue;
       accounts.push({
         id,

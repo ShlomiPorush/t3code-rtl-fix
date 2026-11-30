@@ -157,7 +157,7 @@ function pageMain(config) {
 
   function isPreferred(account) {
     var chosen = state.settings && state.settings.preferredAccounts;
-    return !!(chosen && account.driver && Object.prototype.hasOwnProperty.call(chosen, account.driver) && chosen[account.driver] === account.id);
+    return !!(chosen && account.configured && Object.prototype.hasOwnProperty.call(chosen, account.driver) && chosen[account.driver] === account.id);
   }
 
   function bankedText(resets) {
@@ -411,9 +411,6 @@ function pageMain(config) {
       }
       if (host.nextSibling !== place.before || host.parentElement !== place.row) place.row.insertBefore(host, place.before);
       var strip = host.firstChild;
-      // Only a change of the data or of the free width rebuilds the chips,
-      // so the strip's own changes do not start another render.
-      // The signature stays in this world, out of the shared page.
       var preferred = state.settings && state.settings.preferredAccounts;
       var signature = JSON.stringify([accounts, strip.clientWidth, preferred]);
       if (signatures.get(strip) !== signature) {

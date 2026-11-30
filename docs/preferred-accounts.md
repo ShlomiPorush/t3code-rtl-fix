@@ -75,7 +75,12 @@ PowerShell on Windows:
 
 ```powershell
 $file = Join-Path $env:LOCALAPPDATA 'T3RTLFix\preferred-accounts.json'
-$id = try { (Get-Content -LiteralPath $file -Raw -ErrorAction Stop | ConvertFrom-Json).preferred.codex } catch { $null }
+$text = try { Get-Content -LiteralPath $file -Raw -ErrorAction Stop } catch { '' }
+$data = if ("$text".TrimStart().StartsWith('{')) { try { ConvertFrom-Json -InputObject $text } catch { $null } }
+$found = if ($data) { $data.PSObject.Properties | Where-Object Name -CEQ 'preferred' }
+$map = $found.Value
+$entry = if ($map -is [pscustomobject]) { $map.PSObject.Properties | Where-Object Name -CEQ 'codex' }
+$id = $entry.Value
 if ($id -is [string] -and $id -cmatch '^[A-Za-z0-9_-]{1,64}$') { $id }
 ```
 

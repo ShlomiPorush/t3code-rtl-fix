@@ -70,8 +70,6 @@ const accounts = [
   } },
   { id: "codex", driver: "codex", configured: true, provider: "Codex", name: "Codex Ai", accent: "#2dc666", checkedAt: NOW - 60000, windows: [{ label: "Monthly", usedPercent: 7, resetsAt: null }], resets: null },
   { id: "ai2", driver: "codex", configured: true, provider: "Codex", name: "Codex Ai2", accent: "#1d4db5", checkedAt: NOW - 60000, windows: [{ label: "Weekly", usedPercent: 29, resetsAt: NOW + 24 * 3600000 }], resets: { count: 4, nextExpiresAt: NOW + 3 * 3600000 + 60000, options: [] } },
-  // A provider named like an object property, which reports usage but has
-  // no open window: it is in the account list, not in the chips.
   { id: "odd", driver: "constructor", configured: true, provider: "constructor", name: "Odd", accent: null, reportsUsage: true, checkedAt: null, windows: [], resets: null },
 ];
 

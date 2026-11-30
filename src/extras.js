@@ -251,8 +251,6 @@ function createExtrasService({
       const result = message.type === "setPreferred" && !(await choosable(message))
         ? { ok: false, error: "unknown-account" }
         : await store.change(message);
-      // The answer depends only on the disk. Other windows get the new
-      // settings without this one waiting on them.
       void push(sessionId, current, () => ({
         kind: "result",
         ok: result.ok,
