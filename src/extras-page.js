@@ -148,6 +148,27 @@ function pageMain(config) {
     return node;
   }
 
+  function stamp(time) {
+    var date = new Date(time);
+    var year = date.getFullYear() === new Date().getFullYear() ? undefined : "numeric";
+    return date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: year }) + ", " +
+      date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false });
+  }
+
+  function isPreferred(account) {
+    var chosen = state.settings && state.settings.preferredAccounts;
+    return !!(chosen && account.configured && Object.prototype.hasOwnProperty.call(chosen, account.driver) && chosen[account.driver].indexOf(account.id) !== -1);
+  }
+
+  function bankedText(resets) {
+    var what = resets.options.length
+      ? resets.options.map(function (option) {
+        return (option.count > 1 ? option.count + " × " : "") + option.label;
+      }).join(", ")
+      : resets.count + (resets.count === 1 ? " reset" : " resets");
+    return "Banked: " + what;
+  }
+
   function ensureStyle() {
     if (document.getElementById(STYLE_ID) || !document.head) return;
     var style = el("style");
@@ -163,6 +184,7 @@ function pageMain(config) {
     download: "M12 15V3M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5",
     check: "M20 6 9 17l-5-5",
     warning: "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01",
+    star: "M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z",
   };
 
   function updateAction() {
@@ -375,14 +397,12 @@ function pageMain(config) {
       }
       if (host.nextSibling !== place.before || host.parentElement !== place.row) place.row.insertBefore(host, place.before);
       var strip = host.firstChild;
-      // Only a change of the data or of the free width rebuilds the chips,
-      // so the strip's own changes do not start another render.
-      // The signature stays in this world, out of the shared page.
-      var signature = JSON.stringify([accounts, strip.clientWidth]);
+      var preferred = state.settings && state.settings.preferredAccounts;
+      var signature = JSON.stringify([accounts, strip.clientWidth, preferred]);
       if (signatures.get(strip) !== signature) {
         strip.setAttribute("aria-label", summaryLabel(accounts));
         fill(strip, accounts);
-        signatures.set(strip, JSON.stringify([accounts, strip.clientWidth]));
+        signatures.set(strip, JSON.stringify([accounts, strip.clientWidth, preferred]));
         if (popover && popAnchor === strip) buildPop(strip);
       }
       keep = host;
@@ -436,7 +456,17 @@ function pageMain(config) {
       name.dir = "auto";
       // When T3 Code last checked the account, on pointing at its name.
       name.title = "Checked " + ago(account.checkedAt);
-      title.appendChild(name);
+      if (isPreferred(account)) {
+        var label = el("span", "t3x-acct-label");
+        label.appendChild(name);
+        var star = el("span", "t3x-star");
+        star.setAttribute("role", "img");
+        star.setAttribute("aria-label", "Preferred account");
+        star.title = "Preferred account";
+        star.appendChild(icon("", ICONS.star));
+        label.appendChild(star);
+        title.appendChild(label);
+      } else title.appendChild(name);
       if (shared) title.appendChild(resetNode(shared, "t3x-reset"));
       row.appendChild(title);
       // Each limit has its own line, such as a separate limit of one model.
@@ -607,6 +637,7 @@ function pageMain(config) {
   var listbox = null;
   var listTrigger = null;
   var listSpec = null;
+  var listItems = new WeakMap();
 
   function sw(on, disabled, label, onToggle) {
     var button = el("button", "t3x-switch");
@@ -671,8 +702,10 @@ function pageMain(config) {
   }
 
   function errorText() {
-    var problem = (state.settings && state.settings.problem) || state.error;
+    var problem = (state.settings && (state.settings.problem || state.settings.preferredProblem)) || state.error;
     if (problem === "unreadable-file") return "settings.json could not be read. Fix or delete it.";
+    if (problem === "unreadable-preferred") return "preferred-accounts.json could not be read. Fix or delete it.";
+    if (problem === "unknown-account") return "That account is no longer in T3 Code. Choose another one.";
     if (problem === "inside-t3-home") return "The settings file is inside T3 Code's data folder. Reinstall the fix in its own folder.";
     if (problem === "path-unverified") return "The fix could not check where its settings file is. Changes are not saved.";
     if (problem === "write-failed") return "The change could not be saved.";
@@ -687,46 +720,108 @@ function pageMain(config) {
     renderSection();
   }
 
+  function hiding(message, hiddenIds) {
+    var hidden = new Set(hiddenIds || []);
+    return {
+      writable: !!state.settings.writable,
+      isSelected: function (item) {
+        return !hidden.has(item.id);
+      },
+      messageFor: function (item, selected) {
+        return { type: message, id: item.id, hidden: selected };
+      },
+    };
+  }
+
+  function accountNote(account) {
+    var lines = [];
+    if (account.windows.length) {
+      lines.push(account.windows.map(function (window) {
+        return window.label + " " + window.usedPercent + "%";
+      }).join(", "));
+    }
+    if (account.resets) {
+      lines.push(bankedText(account.resets) + (account.resets.nextExpiresAt ? " · next expires " + stamp(account.resets.nextExpiresAt) : ""));
+    }
+    return lines.length ? lines : ["No usage data"];
+  }
+
+  function preferredSpec() {
+    var chosen = state.settings.preferredAccounts || {};
+    var has = function (driver) {
+      return Object.prototype.hasOwnProperty.call(chosen, driver);
+    };
+    var groups = new Map();
+    state.accounts.forEach(function (account) {
+      if (!account.configured || !account.driver) return;
+      if (!groups.has(account.driver)) groups.set(account.driver, { title: account.provider, items: [] });
+      groups.get(account.driver).items.push({ id: account.id, driver: account.driver, name: account.name, note: accountNote(account) });
+    });
+    Object.keys(chosen).forEach(function (driver) {
+      if (!groups.has(driver)) groups.set(driver, { title: driver, items: [] });
+      var items = groups.get(driver).items;
+      chosen[driver].forEach(function (id) {
+        if (!items.some(function (item) {
+          return item.id === id;
+        })) items.push({ id: id, driver: driver, name: id, note: ["Not found"] });
+      });
+    });
+    return {
+      key: "preferred",
+      id: "t3-extras-preferred",
+      label: "Preferred accounts",
+      writable: !!state.settings.preferredWritable,
+      groups: Array.from(groups.values()),
+      isSelected: function (item) {
+        return has(item.driver) && chosen[item.driver].indexOf(item.id) !== -1;
+      },
+      messageFor: function (item, selected) {
+        return { type: "setPreferred", driver: item.driver, id: item.id, preferred: !selected };
+      },
+    };
+  }
+
   function pickerSpec(key) {
+    if (key === "preferred") return preferredSpec();
     if (key === "projects") {
-      return {
+      return Object.assign(hiding("hideProject", state.settings.hiddenProjects), {
         key: key,
         id: "t3-extras-projects",
         label: "Projects shown in the sidebar and on Home",
-        message: "hideProject",
-        hidden: new Set(state.settings.hiddenProjects || []),
         groups: [{ title: null, items: (state.projects || []).map(function (project, index, all) {
           var shared = all.some(function (other) {
             return other !== project && other.title === project.title;
           });
           return { id: project.id, name: project.title, note: shared ? project.root : "" };
         }) }],
-      };
+      });
     }
     var groups = new Map();
     state.accounts.forEach(function (account) {
       if (!groups.has(account.provider)) groups.set(account.provider, []);
       groups.get(account.provider).push({ id: account.id, name: account.name, note: account.windows.length ? "" : "No usage data" });
     });
-    return {
+    return Object.assign(hiding("hideAccount", state.settings.usageHiddenAccounts), {
       key: "accounts",
       id: "t3-extras-accounts",
       label: "Accounts shown in the sidebar",
-      message: "hideAccount",
-      hidden: new Set(state.settings.usageHiddenAccounts || []),
       groups: Array.from(groups.keys()).map(function (provider) {
         return { title: provider, items: groups.get(provider) };
       }),
-    };
+    });
   }
 
   function pickerLabel(spec, noun) {
     var items = spec.groups.reduce(function (all, group) {
       return all.concat(group.items);
     }, []);
-    var shown = items.filter(function (item) {
-      return !spec.hidden.has(item.id);
-    }).length;
+    var chosen = items.filter(spec.isSelected);
+    if (spec.key === "preferred") {
+      return chosen.length ? chosen.map(function (item) {
+        return item.name;
+      }).join(", ") : "None";
+    }
+    var shown = chosen.length;
     if (!items.length) return "No " + noun;
     return shown === items.length ? "All " + noun : shown + " of " + items.length + " " + noun;
   }
@@ -763,15 +858,22 @@ function pageMain(config) {
         var option = el("div", "t3x-option");
         option.setAttribute("role", "option");
         option.tabIndex = -1;
-        option.setAttribute("aria-selected", spec.hidden.has(item.id) ? "false" : "true");
+        option.setAttribute("aria-selected", spec.isSelected(item) ? "true" : "false");
         option.dataset.id = item.id;
+        listItems.set(option, item);
         var box = el("span", "t3x-check");
         box.appendChild(icon("", "M20 6 9 17l-5-5"));
         option.appendChild(box);
         var name = el("span", "t3x-option-name", item.name);
         name.dir = "auto";
         option.appendChild(name);
-        if (item.note) {
+        if (Array.isArray(item.note)) {
+          var lines = el("span", "t3x-option-lines");
+          item.note.forEach(function (text) {
+            lines.appendChild(el("span", "t3x-option-line", text)).title = text;
+          });
+          option.appendChild(lines);
+        } else if (item.note) {
           var note = el("span", "t3x-option-note", item.note);
           note.title = item.note;
           option.appendChild(note);
@@ -816,10 +918,9 @@ function pageMain(config) {
   }
 
   function toggle(option) {
-    if (state.busy || !state.settings || !state.settings.writable) return;
-    if (!listSpec) return;
-    var shown = option.getAttribute("aria-selected") === "true";
-    change({ type: listSpec.message, id: option.dataset.id, hidden: shown });
+    if (state.busy || !state.settings || !listSpec || !listSpec.writable) return;
+    var item = listItems.get(option);
+    if (item) change(listSpec.messageFor(item, option.getAttribute("aria-selected") === "true"));
   }
 
   function picker(key, noun, disabled) {
@@ -828,11 +929,13 @@ function pageMain(config) {
     var trigger = el("button", "t3x-trigger");
     trigger.type = "button";
     trigger.dataset.list = key;
+    trigger.dataset.noun = noun;
     trigger.setAttribute("aria-haspopup", "listbox");
     trigger.setAttribute("aria-expanded", "false");
     trigger.setAttribute("aria-controls", spec.id);
     trigger.disabled = disabled;
-    trigger.appendChild(el("span", "", pickerLabel(spec, noun)));
+    var label = pickerLabel(spec, noun);
+    trigger.appendChild(el("span", "", label)).title = label;
     trigger.appendChild(icon("t3x-caret", "m6 9 6 6 6-6"));
     trigger.addEventListener("click", function (event) {
       if (!event.isTrusted) return;
@@ -900,6 +1003,11 @@ function pageMain(config) {
           ? "Could not read T3 Code's desktop settings."
           : "Choose the accounts shown in the sidebar.";
     card.appendChild(settingRow("Accounts", accountsDesc, wrap));
+    card.appendChild(settingRow(
+      "Preferred accounts",
+      "Choose the accounts agents may prefer for each provider, such as review partners. Agents read the choice from preferred-accounts.json in the fix's folder.",
+      picker("preferred", "accounts", !settings.preferredWritable || !preferredSpec().groups.length),
+    ));
     card.appendChild(settingRow(
       "Repository status",
       state.repoStatusAvailable
@@ -987,6 +1095,21 @@ function pageMain(config) {
   }
 
   var sectionSignature = "";
+  var sectionStructure = "";
+
+  function showChoices(section) {
+    Array.prototype.forEach.call(section.querySelectorAll(".t3x-trigger[data-list]"), function (trigger) {
+      var label = pickerLabel(pickerSpec(trigger.dataset.list), trigger.dataset.noun);
+      trigger.firstChild.textContent = label;
+      trigger.firstChild.title = label;
+    });
+    if (!listbox || !listSpec) return;
+    listSpec = pickerSpec(listSpec.key);
+    Array.prototype.forEach.call(listbox.querySelectorAll("[role=option]"), function (option) {
+      var item = listItems.get(option);
+      if (item) option.setAttribute("aria-selected", listSpec.isSelected(item) ? "true" : "false");
+    });
+  }
 
   function focusKey(element) {
     return element.getAttribute("aria-label") || (element.dataset && element.dataset.list) || element.className;
@@ -1001,11 +1124,17 @@ function pageMain(config) {
       for (var i = 0; i < existing.length; i++) existing[i].remove();
       closeList(false);
       sectionSignature = "";
+      sectionStructure = "";
       return;
     }
-    var signature = JSON.stringify([state.settings, state.accounts.map(function (a) {
-      return [a.id, a.name, a.provider, a.windows.length > 0];
-    }), state.projects, state.repoStatusAvailable, state.problem, state.error, !!state.update]);
+    var shape = Object.assign({}, state.settings, { usageHiddenAccounts: null, hiddenProjects: null, preferredAccounts: null });
+    var structure = JSON.stringify([shape, state.accounts.map(function (a) {
+      return [a.id, a.name, a.provider, a.driver, a.configured, a.windows.map(function (w) {
+        return [w.label, w.usedPercent];
+      }), a.resets];
+    }), state.projects, state.repoStatusAvailable, state.problem, state.error, !!state.update, preferredSpec().groups]);
+    var choices = JSON.stringify([state.settings.usageHiddenAccounts, state.settings.hiddenProjects, state.settings.preferredAccounts]);
+    var signature = structure + choices;
     var current = container.querySelector(":scope > [" + SECTION + "]");
     if (current && !mine.has(current)) {
       current.remove();
@@ -1013,7 +1142,9 @@ function pageMain(config) {
     }
     for (var j = 0; j < existing.length; j++) if (existing[j] !== current) existing[j].remove();
     if (!current) notify({ type: "updateShown" });
-    if (current && signature === sectionSignature && current === container.lastElementChild) {
+    if (current && current === container.lastElementChild && (signature === sectionSignature || structure === sectionStructure)) {
+      if (signature !== sectionSignature) showChoices(current);
+      sectionSignature = signature;
       renderUpdateRow(current);
       return;
     }
@@ -1029,6 +1160,7 @@ function pageMain(config) {
     else container.appendChild(next);
     if (next !== container.lastElementChild) container.appendChild(next);
     sectionSignature = signature;
+    sectionStructure = structure;
     var trigger = openKey ? next.querySelector('.t3x-trigger[data-list="' + openKey + '"]') : null;
     if (focusedOption !== null && trigger && !trigger.disabled) openList(trigger, focusedOption);
     else if (hadFocus) {
@@ -1093,8 +1225,10 @@ function pageMain(config) {
     if (data.kind === "result") {
       state.busy = false;
       state.error = data.ok ? null : data.error;
-    } else if (data.settings && data.settings.writable && !data.settings.problem && state.error === "unreadable-file") {
-      // A settings file fixed by hand clears the message of a failed change.
+    } else if (data.settings && (
+      (state.error === "unreadable-file" && data.settings.writable && !data.settings.problem) ||
+      (state.error === "unreadable-preferred" && data.settings.preferredWritable && !data.settings.preferredProblem)
+    )) {
       state.error = null;
     }
     schedule();
@@ -1300,7 +1434,7 @@ const PAGE_CSS = `
 .dark .t3x-seg-btn[aria-checked="true"] { background: color-mix(in srgb, var(--t3x-input) 72%, transparent); }
 .t3x-select { position: relative; flex: none; }
 .t3x-trigger {
-  display: inline-flex; align-items: center; gap: .375rem; min-width: 10rem; height: 1.75rem; padding: 0 calc(.625rem - 1px); justify-content: space-between;
+  display: inline-flex; align-items: center; gap: .375rem; width: 12rem; height: 1.75rem; padding: 0 calc(.625rem - 1px); justify-content: space-between;
   box-sizing: border-box; border: 1px solid var(--t3x-input); border-radius: var(--radius, .5rem); background: var(--background);
   color: var(--t3x-fg); box-shadow: 0 1px 2px rgb(0 0 0 / 0.05); font: inherit; font-size: .875rem; line-height: 1.25rem; cursor: pointer;
 }
@@ -1326,6 +1460,18 @@ const PAGE_CSS = `
 .t3x-option-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .t3x-option-note { flex: 0 1 auto; min-width: 0; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; font-size: .75rem; color: var(--t3x-muted); }
 .t3x-error { margin: 0; padding: .75rem 1rem; color: var(--destructive); }
+.t3x-trigger > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+#t3-extras-preferred { min-width: min(29rem, calc(100vw - 2rem)); }
+#t3-extras-preferred .t3x-option { flex-wrap: wrap; row-gap: .125rem; padding-block: .375rem; }
+.t3x-option-lines {
+  flex-basis: 100%; min-width: 0; display: grid; gap: .0625rem; box-sizing: border-box; padding-inline-start: 1.5rem;
+  direction: ltr; font-size: .75rem; line-height: 1rem; color: var(--t3x-muted);
+}
+:root[data-t3-rtl-app="on"] .t3x-option-lines { padding-inline-start: 0; padding-right: 1.5rem; text-align: right; }
+.t3x-option-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t3x-acct-label { min-width: 0; display: inline-flex; align-items: center; gap: .25rem; }
+.t3x-star { flex: none; display: inline-flex; color: var(--t3x-accent, var(--t3x-muted)); }
+.t3x-star svg { width: .6875rem; height: .6875rem; fill: currentColor; }
 `;
 
 function buildExtrasPageSource({ binding, receiver, protocol = "t3code:", refreshMs = 60 * 1000, dimAfterMs = 30 * 60 * 1000 }) {

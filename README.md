@@ -94,6 +94,8 @@ need to open DevTools and paste CSS manually.
   that T3 Code opens with. See [Home page](docs/home-page.md).
 - Projects you choose can be hidden from the sidebar and from Home without
   archiving them. See [Hidden projects](docs/hidden-projects.md).
+- Accounts of each provider can be marked as preferred, for coding agents to
+  choose from, such as review partners. See [Preferred accounts](docs/preferred-accounts.md).
 - T3 Code itself is not patched or repackaged.
 
 ## Right-to-left layout
@@ -257,7 +259,9 @@ button. Escape closes the list. See [Updates from T3 Code](#updates-from-t3-code
 
 - The numbers come from the files where T3 Code keeps what it last read about
   each account. The fix only reads them, and only the account's name, color,
-  provider, and limit windows reach the page.
+  provider, limit windows, and banked resets reach the page.
+- A star marks each preferred account. See
+  [Preferred accounts](docs/preferred-accounts.md).
 - An account shows while T3 Code checked it in the last 24 hours. Its row in
   the list fades when the check is older than 30 minutes.
 - In T3 Code's WSL-only mode, T3 Code keeps this data inside WSL, so the chips
@@ -337,6 +341,8 @@ the fix:
 - **Usage limits in the sidebar** turns the chips on or off.
 - **Accounts** chooses the accounts the chips show. An account you hid stays in
   the list, so you can show it again.
+- **Preferred accounts** marks the accounts of each provider that coding agents
+  may prefer. See [Preferred accounts](docs/preferred-accounts.md).
 - **Repository status** turns the repository status section on or off. On
   macOS with an older Node.js, the switch is off and says why.
 - **Projects** chooses the projects shown in the sidebar and on Home. See
@@ -349,7 +355,8 @@ the fix:
 
 Changes apply at once, without a restart. A change of the Home page switch or
 a boring sidebar switch, or of the hidden projects, reloads T3 Code's windows. They are saved in `settings.json`
-in the installed folder. The installer never writes this file,
+in the installed folder, and the preferred accounts in `preferred-accounts.json`
+there. The installer never writes these files,
 so an update keeps your choices, and a file that the fix cannot read is never
 overwritten: the section says so, and changes wait until you fix or delete it.
 An existing `{ "repoStatus": false }` keeps working. Problems are written once
@@ -589,7 +596,8 @@ world, so T3 Code's own scripts and the frames inside the page, such as HTML
 that an agent made, cannot call it or receive its data. What the chips and the
 section show is ordinary text in T3 Code's page. The page can change only
 the Extras settings, one at a time, and the launcher writes them to its own
-`settings.json`, never to a T3 Code file. It refuses when its folder is inside
+`settings.json` and `preferred-accounts.json`, never to a T3 Code file. A
+preferred account is saved only when T3 Code lists it under that provider. It refuses when its folder is inside
 T3 Code's data folder.
 
 For an update, the page can only ask the launcher to check or to install. The
