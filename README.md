@@ -94,8 +94,8 @@ need to open DevTools and paste CSS manually.
   that T3 Code opens with. See [Home page](docs/home-page.md).
 - Projects you choose can be hidden from the sidebar and from Home without
   archiving them. See [Hidden projects](docs/hidden-projects.md).
-- One account of each provider can be marked as preferred, for coding agents
-  to use, such as a review partner. See [Preferred accounts](docs/preferred-accounts.md).
+- Accounts of each provider can be marked as preferred, for coding agents to
+  choose from, such as review partners. See [Preferred accounts](docs/preferred-accounts.md).
 - T3 Code itself is not patched or repackaged.
 
 ## Right-to-left layout
@@ -261,7 +261,7 @@ button. Escape closes the list. See [Updates from T3 Code](#updates-from-t3-code
   each account. The fix only reads them, and only the account's name, color,
   provider, limit windows, and banked resets reach the page.
 - An account's banked resets show below its limits, with when the next one
-  expires, and a star marks the preferred account of its provider. See
+  expires, and a star marks each preferred account. See
   [Preferred accounts](docs/preferred-accounts.md).
 - An account shows while T3 Code checked it in the last 24 hours. Its row in
   the list fades when the check is older than 30 minutes.
@@ -342,8 +342,8 @@ the fix:
 - **Usage limits in the sidebar** turns the chips on or off.
 - **Accounts** chooses the accounts the chips show. An account you hid stays in
   the list, so you can show it again.
-- **Preferred accounts** marks one account of each provider as preferred, for
-  coding agents to read. See [Preferred accounts](docs/preferred-accounts.md).
+- **Preferred accounts** marks the accounts of each provider that coding agents
+  may prefer. See [Preferred accounts](docs/preferred-accounts.md).
 - **Repository status** turns the repository status section on or off. On
   macOS with an older Node.js, the switch is off and says why.
 - **Projects** chooses the projects shown in the sidebar and on Home. See

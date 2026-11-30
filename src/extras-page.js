@@ -157,7 +157,7 @@ function pageMain(config) {
 
   function isPreferred(account) {
     var chosen = state.settings && state.settings.preferredAccounts;
-    return !!(chosen && account.configured && Object.prototype.hasOwnProperty.call(chosen, account.driver) && chosen[account.driver] === account.id);
+    return !!(chosen && account.configured && Object.prototype.hasOwnProperty.call(chosen, account.driver) && chosen[account.driver].indexOf(account.id) !== -1);
   }
 
   function bankedText(resets) {
@@ -775,9 +775,11 @@ function pageMain(config) {
     Object.keys(chosen).forEach(function (driver) {
       if (!groups.has(driver)) groups.set(driver, { title: driver, items: [] });
       var items = groups.get(driver).items;
-      if (!items.some(function (item) {
-        return item.id === chosen[driver];
-      })) items.push({ id: chosen[driver], driver: driver, name: chosen[driver], note: "Not found" });
+      chosen[driver].forEach(function (id) {
+        if (!items.some(function (item) {
+          return item.id === id;
+        })) items.push({ id: id, driver: driver, name: id, note: "Not found" });
+      });
     });
     return {
       key: "preferred",
@@ -786,10 +788,10 @@ function pageMain(config) {
       writable: !!state.settings.preferredWritable,
       groups: Array.from(groups.values()),
       isSelected: function (item) {
-        return has(item.driver) && chosen[item.driver] === item.id;
+        return has(item.driver) && chosen[item.driver].indexOf(item.id) !== -1;
       },
       messageFor: function (item, selected) {
-        return { type: "setPreferred", driver: item.driver, id: selected ? null : item.id };
+        return { type: "setPreferred", driver: item.driver, id: item.id, preferred: !selected };
       },
     };
   }
@@ -1010,7 +1012,7 @@ function pageMain(config) {
     card.appendChild(settingRow("Accounts", accountsDesc, wrap));
     card.appendChild(settingRow(
       "Preferred accounts",
-      "Choose one account per provider for agents to prefer, such as a review partner. Agents read the choice from preferred-accounts.json in the fix's folder.",
+      "Choose the accounts agents may prefer for each provider, such as review partners. Agents read the choice from preferred-accounts.json in the fix's folder.",
       picker("preferred", "accounts", !settings.preferredWritable || !preferredSpec().groups.length),
     ));
     card.appendChild(settingRow(

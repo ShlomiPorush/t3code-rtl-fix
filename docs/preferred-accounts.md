@@ -1,17 +1,17 @@
 # Preferred accounts
 
-Mark one account of each provider as preferred, so that coding agents know
-which account to use, for example as the partner for a review. Choose the
-accounts in **Preferred accounts**, in the Extras section of T3 Code's Labs
-settings. Agents read the choice from a small file. They do not need T3 Code's
-interface or its data files.
+Mark the accounts of each provider that coding agents may prefer, for example
+as the partner for a review. Choose the accounts in **Preferred accounts**, in
+the Extras section of T3 Code's Labs settings. Agents read the choice from a
+small file. They do not need T3 Code's interface or its data files.
 
-## Choose an account
+## Choose accounts
 
 1. Open T3 Code's settings, and then open **Labs**.
 2. In the Extras section, open **Preferred accounts**.
-3. Select an account. It replaces the preferred account of the same provider.
-4. To clear the choice of a provider, select its preferred account again.
+3. Select each account to mark it as preferred. You can mark more than one
+   account of a provider.
+4. To remove the mark, select the account again.
 
 The list shows the accounts that are set up in T3 Code, by provider. Each
 account shows its usage limits and its banked resets, with the date and time
@@ -19,9 +19,9 @@ when the next banked reset expires. The button shows the preferred accounts,
 or **None**.
 
 A preferred account that T3 Code no longer lists shows as **Not found**. Select
-it to clear it, or select another account of its provider.
+it to remove it.
 
-The usage list that opens from the usage chips in the sidebar marks the
+The usage list that opens from the usage chips in the sidebar marks each
 preferred account with a star. It also shows the banked resets of each account
 and when the next one expires.
 
@@ -39,37 +39,38 @@ If you installed the fix with `-InstallDirectory`, the file is in that folder.
 The file is on the computer where T3 Code runs, so an agent must run on the
 same computer to read it.
 
-The file has one key, `preferred`. It maps a provider to the id of its
-preferred account:
+The file has one key, `preferred`. It maps a provider to the list of the ids
+of its preferred accounts:
 
 ```json
-{ "preferred": { "codex": "codex_codex_cyber", "claudeAgent": "claude_ai2" } }
+{ "preferred": { "codex": ["codex_codex_cyber", "codex_codex_support"], "claudeAgent": ["claude_ai2"] } }
 ```
 
 - A provider key is T3 Code's driver kind, as `orchestrator_capabilities`
   reports it in `driverKind`, such as `codex` or `claudeAgent`.
-- A value is a provider instance id, as `orchestrator_capabilities` reports it
-  in `providerInstanceId`. It matches `^[A-Za-z0-9_-]{1,64}$`.
+- A value is an array of provider instance ids, as `orchestrator_capabilities`
+  reports them in `providerInstanceId`. Each id matches
+  `^[A-Za-z0-9_-]{1,64}$`. The order has no meaning.
 - Ignore any other key.
 
-A provider has no preferred account when any of these is true:
+An id in the list is a preferred account only when it is a string that matches
+the pattern above and `orchestrator_capabilities` lists it with the same
+`driverKind`. Ignore every other entry.
 
-- The file does not exist.
-- The file is not a JSON object, or `preferred` is not an object.
-- `preferred` has no key for the provider.
-- The value is not a string that matches the pattern above.
-- `orchestrator_capabilities` does not list the id with the same `driverKind`.
-
-When a provider has no preferred account, use your own default.
+A provider has no preferred account when the file does not exist, the file is
+not a JSON object, `preferred` is not an object, `preferred` has no array for
+the provider, or no entry of that array is a preferred account. Then use your
+own default.
 
 The fix replaces the whole file in one step, so a reader never sees a partial
-file. The fix writes only the `preferred` map. Read only this file: the fix's
-`settings.json` and T3 Code's own files are not part of this contract.
+file. The fix writes only the `preferred` map, without empty or repeated
+entries. Read only this file: the fix's `settings.json` and T3 Code's own files
+are not part of this contract.
 
 ### Examples
 
-These commands print the preferred Codex account, or nothing when there is
-none. They do not check `orchestrator_capabilities`.
+These commands print the preferred Codex accounts, one on each line, or
+nothing when there is none. They do not check `orchestrator_capabilities`.
 
 PowerShell on Windows:
 
@@ -80,17 +81,19 @@ $data = if ("$text".TrimStart().StartsWith('{')) { try { ConvertFrom-Json -Input
 $found = if ($data) { $data.PSObject.Properties | Where-Object Name -CEQ 'preferred' }
 $map = $found.Value
 $entry = if ($map -is [pscustomobject]) { $map.PSObject.Properties | Where-Object Name -CEQ 'codex' }
-$id = $entry.Value
-if ($id -is [string] -and $id -cmatch '^[A-Za-z0-9_-]{1,64}\z') { $id }
+$ids = $entry.Value
+if ($ids -is [array]) { $ids | Where-Object { $_ -is [string] -and $_ -cmatch '^[A-Za-z0-9_-]{1,64}\z' } }
 ```
 
 Shell on macOS:
 
 ```sh
 file="$HOME/Library/Application Support/T3RTLFix/preferred-accounts.json"
-id=$(plutil -extract preferred.codex raw -o - "$file" 2>/dev/null) || id=""
-case "$id" in ""|*[!A-Za-z0-9_-]*) id="" ;; esac
-[ "${#id}" -le 64 ] && [ -n "$id" ] && printf '%s\n' "$id"
+i=0
+while id=$(plutil -extract "preferred.codex.$i" raw -o - "$file" 2>/dev/null); do
+  case "$id" in ""|*[!A-Za-z0-9_-]*) ;; *) [ "${#id}" -le 64 ] && printf '%s\n' "$id" ;; esac
+  i=$((i + 1))
+done
 ```
 
 ## Limits

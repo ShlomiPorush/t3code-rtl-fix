@@ -760,27 +760,30 @@ test("a page is told whether repository status is on when it is attached and aft
   assert.ok(sent.at(-1).params.expression.includes("enable(true)"));
 });
 
-test("the preferred account of each provider is saved alone in its own file", async (t) => {
+test("the preferred accounts of each provider are saved alone in their own file", async (t) => {
   const { home, fix } = layout(t);
   const file = path.join(fix, "preferred-accounts.json");
-  writeJson(file, { preferred: { codex: "ai2", claudeAgent: "claude_ai2", bad: 7 }, extra: FORBIDDEN });
+  writeJson(file, { preferred: { codex: ["ai2", "ai2", 7, "../x"], claudeAgent: ["claude_ai2"], old: "ai2", empty: [], bad: 7 }, extra: FORBIDDEN });
   writeJson(path.join(fix, "settings.json"), { repoStatus: false });
   const store = createSettingsStore({ directory: fix, t3Home: home });
-  assert.deepEqual(store.get().preferredAccounts, { codex: "ai2", claudeAgent: "claude_ai2" });
+  assert.deepEqual(store.get().preferredAccounts, { codex: ["ai2"], claudeAgent: ["claude_ai2"] });
   assert.equal(store.get().preferredWritable, true);
   const results = await Promise.all([
-    store.change({ type: "setPreferred", driver: "codex", id: "codex_codex_cyber" }),
-    store.change({ type: "setPreferred", driver: "claudeAgent", id: null }),
+    store.change({ type: "setPreferred", driver: "codex", id: "codex_codex_cyber", preferred: true }),
+    store.change({ type: "setPreferred", driver: "codex", id: "codex_codex_support", preferred: true }),
+    store.change({ type: "setPreferred", driver: "codex", id: "ai2", preferred: false }),
+    store.change({ type: "setPreferred", driver: "claudeAgent", id: "claude_ai2", preferred: false }),
   ]);
   assert.ok(results.every((result) => result.ok));
-  assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { preferred: { codex: "codex_codex_cyber" } });
-  assert.deepEqual(store.get().preferredAccounts, { codex: "codex_codex_cyber" });
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { preferred: { codex: ["codex_codex_cyber", "codex_codex_support"] } });
+  assert.deepEqual(store.get().preferredAccounts, { codex: ["codex_codex_cyber", "codex_codex_support"] });
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(fix, "settings.json"), "utf8")), { repoStatus: false });
   assert.ok(!JSON.stringify(store.get()).includes(FORBIDDEN));
   for (const message of [
-    { type: "setPreferred", driver: "codex" },
-    { type: "setPreferred", driver: "bad driver", id: "ai2" },
-    { type: "setPreferred", driver: "codex", id: "../x" },
+    { type: "setPreferred", driver: "codex", id: "ai2" },
+    { type: "setPreferred", driver: "codex", id: null, preferred: false },
+    { type: "setPreferred", driver: "bad driver", id: "ai2", preferred: true },
+    { type: "setPreferred", driver: "codex", id: "../x", preferred: true },
   ]) {
     assert.equal((await store.change(message)).error, "invalid");
   }
@@ -793,11 +796,11 @@ test("an unreadable preferred accounts file is never overwritten and does not bl
   fs.writeFileSync(file, "{ not json", "utf8");
   const store = createSettingsStore({ directory: fix, t3Home: home });
   assert.deepEqual([store.get().preferredWritable, store.get().preferredProblem, store.get().writable], [false, "unreadable-preferred", true]);
-  assert.equal((await store.change({ type: "setPreferred", driver: "codex", id: "ai2" })).error, "unreadable-preferred");
+  assert.equal((await store.change({ type: "setPreferred", driver: "codex", id: "ai2", preferred: true })).error, "unreadable-preferred");
   assert.equal(fs.readFileSync(file, "utf8"), "{ not json");
   assert.equal((await store.change({ type: "set", key: "usageLimits", value: false })).ok, true);
-  writeJson(file, { preferred: { codex: "ai2" } });
-  assert.deepEqual(store.reload().preferredAccounts, { codex: "ai2" });
+  writeJson(file, { preferred: { codex: ["ai2"] } });
+  assert.deepEqual(store.reload().preferredAccounts, { codex: ["ai2"] });
   assert.equal(store.get().preferredProblem, null);
 });
 
@@ -812,7 +815,7 @@ test("T3 Code's settings file as a link to the preferred accounts file is refuse
     return;
   }
   const store = createSettingsStore({ directory: fix, t3Home: home });
-  assert.equal((await store.change({ type: "setPreferred", driver: "codex", id: "ai2" })).error, "inside-t3-home");
+  assert.equal((await store.change({ type: "setPreferred", driver: "codex", id: "ai2", preferred: true })).error, "inside-t3-home");
   assert.equal(fs.readFileSync(file, "utf8"), "{}");
 });
 
@@ -860,7 +863,7 @@ test("banked resets keep only their counts, labels, and expiries, while they are
   assert.equal((await reader.read()).accounts.find((account) => account.id === "claude_ai2").resets, null);
 });
 
-test("a preferred account is saved only for an account T3 Code lists under that provider", async () => {
+test("an account is marked preferred only when T3 Code lists it under that provider", async () => {
   const cdp = fakeCdp();
   const messages = [];
   const store = {
@@ -877,9 +880,9 @@ test("a preferred account is saved only for an account T3 Code lists under that 
   const service = createExtrasService({ send: cdp.send, store, reader: listed });
   await service.attach("s");
   for (const message of [
-    { type: "setPreferred", driver: "claudeAgent", id: "ai2" },
-    { type: "setPreferred", driver: "codex", id: "codex" },
-    { type: "setPreferred", driver: "codex", id: "gone" },
+    { type: "setPreferred", driver: "claudeAgent", id: "ai2", preferred: true },
+    { type: "setPreferred", driver: "codex", id: "codex", preferred: true },
+    { type: "setPreferred", driver: "codex", id: "gone", preferred: true },
   ]) {
     await service.handle("s", 10, JSON.stringify(message));
   }
@@ -887,10 +890,10 @@ test("a preferred account is saved only for an account T3 Code lists under that 
   const answers = cdp.sent.filter((entry) => entry.params?.expression?.includes("\"kind\":\"result\""));
   assert.equal(answers.length, 3);
   assert.ok(answers.every((entry) => entry.params.expression.includes("\"error\":\"unknown-account\"")));
-  await service.handle("s", 10, JSON.stringify({ type: "setPreferred", driver: "codex", id: "ai2" }));
-  await service.handle("s", 10, JSON.stringify({ type: "setPreferred", driver: "gone", id: null }));
+  await service.handle("s", 10, JSON.stringify({ type: "setPreferred", driver: "codex", id: "ai2", preferred: true }));
+  await service.handle("s", 10, JSON.stringify({ type: "setPreferred", driver: "codex", id: "gone", preferred: false }));
   assert.deepEqual(messages, [
-    { type: "setPreferred", driver: "codex", id: "ai2" },
-    { type: "setPreferred", driver: "gone", id: null },
+    { type: "setPreferred", driver: "codex", id: "ai2", preferred: true },
+    { type: "setPreferred", driver: "codex", id: "gone", preferred: false },
   ]);
 });

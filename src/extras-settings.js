@@ -156,17 +156,25 @@ function applyChange(raw, message) {
 function pickPreferred(raw) {
   const preferred = raw && typeof raw === "object" && !Array.isArray(raw) ? raw.preferred : null;
   if (!preferred || typeof preferred !== "object" || Array.isArray(preferred)) return {};
+  const valid = (id) => typeof id === "string" && INSTANCE_ID.test(id);
   return Object.fromEntries(
-    Object.entries(preferred).filter(([driver, id]) => INSTANCE_ID.test(driver) && typeof id === "string" && INSTANCE_ID.test(id)),
+    Object.entries(preferred)
+      .filter(([driver, ids]) => INSTANCE_ID.test(driver) && Array.isArray(ids))
+      .map(([driver, ids]) => [driver, [...new Set(ids.filter(valid))]])
+      .filter(([, ids]) => ids.length > 0),
   );
 }
 
 function applyPreferred(raw, message) {
   if (!message || message.type !== "setPreferred") return null;
   if (typeof message.driver !== "string" || !INSTANCE_ID.test(message.driver)) return null;
-  if (message.id !== null && (typeof message.id !== "string" || !INSTANCE_ID.test(message.id))) return null;
-  const entries = Object.entries(pickPreferred(raw)).filter(([driver]) => driver !== message.driver);
-  if (message.id !== null) entries.push([message.driver, message.id]);
+  if (typeof message.id !== "string" || !INSTANCE_ID.test(message.id) || typeof message.preferred !== "boolean") return null;
+  const preferred = pickPreferred(raw);
+  const ids = new Set(preferred[message.driver] || []);
+  if (message.preferred) ids.add(message.id);
+  else ids.delete(message.id);
+  const entries = Object.entries(preferred).filter(([driver]) => driver !== message.driver);
+  if (ids.size) entries.push([message.driver, [...ids]]);
   return { preferred: Object.fromEntries(entries) };
 }
 

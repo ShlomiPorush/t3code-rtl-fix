@@ -262,7 +262,7 @@ function createExtrasService({
   }
 
   async function choosable(message) {
-    if (message.id === null) return true;
+    if (message.preferred === false) return true;
     let usage;
     try {
       usage = await reader.read();
