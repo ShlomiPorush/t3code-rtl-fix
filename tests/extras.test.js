@@ -779,6 +779,8 @@ test("the preferred accounts of each provider are saved alone in their own file"
   assert.deepEqual(store.get().preferredAccounts, { codex: ["codex_codex_cyber", "codex_codex_support"] });
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(fix, "settings.json"), "utf8")), { repoStatus: false });
   assert.ok(!JSON.stringify(store.get()).includes(FORBIDDEN));
+  assert.equal((await store.change({ type: "setPreferred", driver: "constructor", id: "odd", preferred: true })).ok, true);
+  assert.deepEqual(store.get().preferredAccounts.constructor, ["odd"]);
   for (const message of [
     { type: "setPreferred", driver: "codex", id: "ai2" },
     { type: "setPreferred", driver: "codex", id: null, preferred: false },

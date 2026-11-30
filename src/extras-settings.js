@@ -170,7 +170,7 @@ function applyPreferred(raw, message) {
   if (typeof message.driver !== "string" || !INSTANCE_ID.test(message.driver)) return null;
   if (typeof message.id !== "string" || !INSTANCE_ID.test(message.id) || typeof message.preferred !== "boolean") return null;
   const preferred = pickPreferred(raw);
-  const ids = new Set(preferred[message.driver] || []);
+  const ids = new Set(Object.hasOwn(preferred, message.driver) ? preferred[message.driver] : []);
   if (message.preferred) ids.add(message.id);
   else ids.delete(message.id);
   const entries = Object.entries(preferred).filter(([driver]) => driver !== message.driver);
