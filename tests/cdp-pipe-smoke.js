@@ -206,6 +206,19 @@ async function run() {
         </button>
       </div>
     </div>
+    <div data-slot="collapsible">
+      <button
+        id="collapsed-toggle"
+        data-composer-banner-row="true"
+        data-pending-user-input-toggle="collapsed"
+      ><span data-slot="composer-banner-icon"></span><span data-slot="composer-banner-content" class="flex"><span class="min-w-0" dir="rtl">${rtlText}</span><span data-slot="composer-banner-separator">·</span><span id="collapsed-question" class="min-w-0 flex-1 truncate text-left" dir="rtl">${rtlText}?</span></span><span data-slot="composer-banner-actions"><svg class="icon"></svg></span></button>
+    </div>
+    <div data-slot="collapsible">
+      <button
+        data-composer-banner-row="true"
+        data-pending-user-input-toggle="collapsed"
+      ><span data-slot="composer-banner-icon"></span><span data-slot="composer-banner-content" class="flex"><span class="min-w-0" dir="ltr">Name</span><span data-slot="composer-banner-separator">·</span><span id="collapsed-mixed-question" class="min-w-0 flex-1 truncate text-left" dir="ltr">Which name fits the ${rtlText} project best?</span></span></button>
+    </div>
     <div id="plan-card">
       <div class="flex">
         <div class="flex flex-1"><span>Plan</span><h3 id="plan-title">${rtlText} RTL FIX</h3></div>
@@ -672,6 +685,14 @@ ${rtlText}
                 document.getElementById("pending-toggle").getBoundingClientRect().left,
             ) <= 1,
           pendingQuestionDir: document.getElementById("pending-question").dir,
+          collapsedQuestionDir: document.getElementById("collapsed-question").dir,
+          collapsedQuestionAtStart: (() => {
+            const question = document.getElementById("collapsed-question");
+            const text = document.createRange();
+            text.selectNodeContents(question);
+            return Math.abs(text.getBoundingClientRect().right - question.getBoundingClientRect().right) <= 1;
+          })(),
+          collapsedMixedQuestionDir: document.getElementById("collapsed-mixed-question").dir,
           pendingOptionDir: document.getElementById("pending-option").dir,
           pendingOptionTextAlign: style("pending-option").textAlign,
           pendingShortcutDir: document.getElementById("pending-shortcut").dir,
@@ -1177,6 +1198,9 @@ ${rtlText}
     pendingIconAtStart: true,
     pendingActionsAtFarEdge: true,
     pendingQuestionDir: "rtl",
+    collapsedQuestionDir: "rtl",
+    collapsedQuestionAtStart: true,
+    collapsedMixedQuestionDir: "rtl",
     pendingOptionDir: "rtl",
     pendingOptionTextAlign: "start",
     pendingShortcutDir: "ltr",

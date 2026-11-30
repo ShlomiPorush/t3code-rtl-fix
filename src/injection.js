@@ -240,6 +240,7 @@ const AUTO_DIRECTION_SELECTOR = [
   ...markdownBlocks(FILE_MARKDOWN_ROOT_SELECTOR),
   PENDING_USER_INPUT_ROOT_SELECTOR,
   `${PENDING_USER_INPUT_ROOT_SELECTOR} [data-pending-user-input-toggle]`,
+  `${PENDING_USER_INPUT_ROOT_SELECTOR} [data-pending-user-input-toggle] [data-slot="composer-banner-content"] > span:not([data-slot])`,
   `${PENDING_USER_INPUT_ROOT_SELECTOR} [data-slot="collapsible-panel"] p`,
   `${PENDING_USER_INPUT_ROOT_SELECTOR} [data-slot="collapsible-panel"] button`,
   TURN_PLAN_SELECTOR,
