@@ -288,7 +288,6 @@ function createSettingsStore({
 
   const allowed = () => JSON.stringify(pick(states.settings.raw));
 
-  // Replaces the state, and tells the listeners when an allowed value changed.
   function setState(kind, next) {
     const before = allowed();
     states[kind] = next;

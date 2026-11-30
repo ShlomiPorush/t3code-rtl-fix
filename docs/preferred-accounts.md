@@ -81,7 +81,7 @@ $found = if ($data) { $data.PSObject.Properties | Where-Object Name -CEQ 'prefer
 $map = $found.Value
 $entry = if ($map -is [pscustomobject]) { $map.PSObject.Properties | Where-Object Name -CEQ 'codex' }
 $id = $entry.Value
-if ($id -is [string] -and $id -cmatch '^[A-Za-z0-9_-]{1,64}$') { $id }
+if ($id -is [string] -and $id -cmatch '^[A-Za-z0-9_-]{1,64}\z') { $id }
 ```
 
 Shell on macOS:

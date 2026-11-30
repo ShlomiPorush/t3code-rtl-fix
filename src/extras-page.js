@@ -1212,7 +1212,6 @@ function pageMain(config) {
       (state.error === "unreadable-file" && data.settings.writable && !data.settings.problem) ||
       (state.error === "unreadable-preferred" && data.settings.preferredWritable && !data.settings.preferredProblem)
     )) {
-      // A settings file fixed by hand clears the message of a failed change.
       state.error = null;
     }
     schedule();
