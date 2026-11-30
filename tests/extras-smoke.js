@@ -472,10 +472,10 @@ async function run() {
   if (await evaluate(sessionId, `document.querySelector(${JSON.stringify(PREFERRED)}).innerText.trim()`) !== "Codex Ai2") throw new Error("The preferred account is not on its button");
   await clickOn(sessionId, PREFERRED);
   await waitFor(sessionId, `document.activeElement && document.activeElement.getAttribute("role") === "option"`, "the preferred account list");
-  const preferredList = JSON.parse(await evaluate(sessionId, `JSON.stringify([...document.querySelectorAll("#t3-extras-preferred [role=option]")].map((option) => [option.querySelector(".t3x-option-name").innerText, option.getAttribute("aria-selected"), option.querySelector(".t3x-option-note")?.innerText ?? ""]))`));
+  const preferredList = JSON.parse(await evaluate(sessionId, `JSON.stringify([...document.querySelectorAll("#t3-extras-preferred [role=option]")].map((option) => [option.querySelector(".t3x-option-name").innerText, option.getAttribute("aria-selected"), option.querySelector(".t3x-option-lines")?.innerText ?? ""]))`));
   const names = preferredList.map((entry) => entry[0] + ":" + entry[1]).join(",");
   if (names !== "Claude 1:false,Claude 2:false,Codex Ai:false,Codex Ai2:true,Odd:false") throw new Error(`Unexpected preferred list: ${names}`);
-  if (!preferredList[1][2].startsWith("Weekly 83% · Banked: Weekly reset, Fable reset, next expires ")) throw new Error(`Unexpected note: ${preferredList[1][2]}`);
+  if (!preferredList[1][2].startsWith("Weekly 83%\nBanked: Weekly reset, Fable reset · next expires ")) throw new Error(`Unexpected note: ${JSON.stringify(preferredList[1][2])}`);
   await evaluate(sessionId, `(document.querySelector("#t3-extras-preferred [role=option]").click(), 1)`);
   await wait(300);
   await Promise.all(handled);

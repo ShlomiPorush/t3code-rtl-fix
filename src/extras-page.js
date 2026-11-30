@@ -749,16 +749,16 @@ function pageMain(config) {
   }
 
   function accountNote(account) {
-    var parts = [];
+    var lines = [];
     if (account.windows.length) {
-      parts.push(account.windows.map(function (window) {
+      lines.push(account.windows.map(function (window) {
         return window.label + " " + window.usedPercent + "%";
       }).join(", "));
     }
     if (account.resets) {
-      parts.push(bankedText(account.resets) + (account.resets.nextExpiresAt ? ", next expires " + stamp(account.resets.nextExpiresAt) : ""));
+      lines.push(bankedText(account.resets) + (account.resets.nextExpiresAt ? " · next expires " + stamp(account.resets.nextExpiresAt) : ""));
     }
-    return parts.length ? parts.join(" · ") : "No usage data";
+    return lines.length ? lines : ["No usage data"];
   }
 
   function preferredSpec() {
@@ -778,7 +778,7 @@ function pageMain(config) {
       chosen[driver].forEach(function (id) {
         if (!items.some(function (item) {
           return item.id === id;
-        })) items.push({ id: id, driver: driver, name: id, note: "Not found" });
+        })) items.push({ id: id, driver: driver, name: id, note: ["Not found"] });
       });
     });
     return {
@@ -882,7 +882,13 @@ function pageMain(config) {
         var name = el("span", "t3x-option-name", item.name);
         name.dir = "auto";
         option.appendChild(name);
-        if (item.note) {
+        if (Array.isArray(item.note)) {
+          var lines = el("span", "t3x-option-lines");
+          item.note.forEach(function (text) {
+            lines.appendChild(el("span", "t3x-option-line", text)).title = text;
+          });
+          option.appendChild(lines);
+        } else if (item.note) {
           var note = el("span", "t3x-option-note", item.note);
           note.title = item.note;
           option.appendChild(note);
@@ -1470,10 +1476,14 @@ const PAGE_CSS = `
 .t3x-option-note { flex: 0 1 auto; min-width: 0; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; font-size: .75rem; color: var(--t3x-muted); }
 .t3x-error { margin: 0; padding: .75rem 1rem; color: var(--destructive); }
 .t3x-trigger > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
-#t3-extras-preferred { min-width: min(22rem, calc(100vw - 2rem)); }
-#t3-extras-preferred .t3x-option { flex-wrap: wrap; }
-#t3-extras-preferred .t3x-option-note { flex-basis: 100%; max-width: none; box-sizing: border-box; padding-inline-start: 1.5rem; white-space: normal; }
-:root[data-t3-rtl-app="on"] #t3-extras-preferred .t3x-option-note { padding-inline-start: 0; padding-right: 1.5rem; text-align: right; }
+#t3-extras-preferred { min-width: min(29rem, calc(100vw - 2rem)); }
+#t3-extras-preferred .t3x-option { flex-wrap: wrap; row-gap: .125rem; padding-block: .375rem; }
+.t3x-option-lines {
+  flex-basis: 100%; min-width: 0; display: grid; gap: .0625rem; box-sizing: border-box; padding-inline-start: 1.5rem;
+  direction: ltr; font-size: .75rem; line-height: 1rem; color: var(--t3x-muted);
+}
+:root[data-t3-rtl-app="on"] .t3x-option-lines { padding-inline-start: 0; padding-right: 1.5rem; text-align: right; }
+.t3x-option-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .t3x-acct-label { min-width: 0; display: inline-flex; align-items: center; gap: .25rem; }
 .t3x-star { flex: none; display: inline-flex; color: var(--t3x-accent, var(--t3x-muted)); }
 .t3x-star svg { width: .6875rem; height: .6875rem; fill: currentColor; }
