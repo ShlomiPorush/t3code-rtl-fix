@@ -127,6 +127,10 @@
 [data-slot="collapsible"]:has([data-pending-user-input-toggle])
   [data-pending-user-input-toggle],
 [data-slot="collapsible"]:has([data-pending-user-input-toggle])
+  [data-pending-user-input-toggle]
+  [data-slot="composer-banner-content"]
+  > span:not([data-slot]),
+[data-slot="collapsible"]:has([data-pending-user-input-toggle])
   [data-slot="collapsible-panel"]
   :is(p, button) {
   text-align: start !important;
