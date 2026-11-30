@@ -480,8 +480,13 @@ async function run() {
   await wait(300);
   await Promise.all(handled);
   if (JSON.stringify(preferredDisk()) !== '{"preferred":{"codex":["ai2"]}}') throw new Error("A synthetic click chose an account");
+  const steady = `JSON.stringify([document.querySelector("#t3-extras-preferred") === window.__preferredList, Math.round(document.querySelector(${JSON.stringify(PREFERRED)}).getBoundingClientRect().width), Math.round(document.querySelector(${JSON.stringify(PREFERRED)}).closest(".t3x-row").getBoundingClientRect().height)])`;
+  await evaluate(sessionId, `(window.__preferredList = document.querySelector("#t3-extras-preferred"), 1)`);
+  const steadyBefore = await evaluate(sessionId, steady);
   await press(sessionId, " ", "Space", 32);
   await waitFor(sessionId, `document.querySelector(${JSON.stringify(PREFERRED)}).innerText.trim() === "Claude 1, Codex Ai2"`, "Claude 1 chosen from the keyboard");
+  const steadyAfter = await evaluate(sessionId, steady);
+  if (steadyAfter !== steadyBefore || !steadyBefore.startsWith("[true,")) throw new Error(`A choice redrew the list or moved the row: ${steadyBefore} became ${steadyAfter}`);
   await Promise.all(handled);
   if (JSON.stringify(preferredDisk()) !== '{"preferred":{"codex":["ai2"],"claudeAgent":["claudeAgent"]}}') throw new Error(`Unexpected preferred file: ${JSON.stringify(preferredDisk())}`);
   const codexOption = `[...document.querySelectorAll("#t3-extras-preferred [role=option]")].find((option) => option.dataset.id === "codex")`;

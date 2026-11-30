@@ -938,11 +938,13 @@ function pageMain(config) {
     var trigger = el("button", "t3x-trigger");
     trigger.type = "button";
     trigger.dataset.list = key;
+    trigger.dataset.noun = noun;
     trigger.setAttribute("aria-haspopup", "listbox");
     trigger.setAttribute("aria-expanded", "false");
     trigger.setAttribute("aria-controls", spec.id);
     trigger.disabled = disabled;
-    trigger.appendChild(el("span", "", pickerLabel(spec, noun)));
+    var label = pickerLabel(spec, noun);
+    trigger.appendChild(el("span", "", label)).title = label;
     trigger.appendChild(icon("t3x-caret", "m6 9 6 6 6-6"));
     trigger.addEventListener("click", function (event) {
       if (!event.isTrusted) return;
@@ -1102,6 +1104,21 @@ function pageMain(config) {
   }
 
   var sectionSignature = "";
+  var sectionStructure = "";
+
+  function showChoices(section) {
+    Array.prototype.forEach.call(section.querySelectorAll(".t3x-trigger[data-list]"), function (trigger) {
+      var label = pickerLabel(pickerSpec(trigger.dataset.list), trigger.dataset.noun);
+      trigger.firstChild.textContent = label;
+      trigger.firstChild.title = label;
+    });
+    if (!listbox || !listSpec) return;
+    listSpec = pickerSpec(listSpec.key);
+    Array.prototype.forEach.call(listbox.querySelectorAll("[role=option]"), function (option) {
+      var item = listItems.get(option);
+      if (item) option.setAttribute("aria-selected", listSpec.isSelected(item) ? "true" : "false");
+    });
+  }
 
   function focusKey(element) {
     return element.getAttribute("aria-label") || (element.dataset && element.dataset.list) || element.className;
@@ -1116,13 +1133,17 @@ function pageMain(config) {
       for (var i = 0; i < existing.length; i++) existing[i].remove();
       closeList(false);
       sectionSignature = "";
+      sectionStructure = "";
       return;
     }
-    var signature = JSON.stringify([state.settings, state.accounts.map(function (a) {
+    var shape = Object.assign({}, state.settings, { usageHiddenAccounts: null, hiddenProjects: null, preferredAccounts: null });
+    var structure = JSON.stringify([shape, state.accounts.map(function (a) {
       return [a.id, a.name, a.provider, a.driver, a.configured, a.windows.map(function (w) {
         return [w.label, w.usedPercent];
       }), a.resets];
-    }), state.projects, state.repoStatusAvailable, state.problem, state.error, !!state.update]);
+    }), state.projects, state.repoStatusAvailable, state.problem, state.error, !!state.update, preferredSpec().groups]);
+    var choices = JSON.stringify([state.settings.usageHiddenAccounts, state.settings.hiddenProjects, state.settings.preferredAccounts]);
+    var signature = structure + choices;
     var current = container.querySelector(":scope > [" + SECTION + "]");
     if (current && !mine.has(current)) {
       current.remove();
@@ -1130,7 +1151,9 @@ function pageMain(config) {
     }
     for (var j = 0; j < existing.length; j++) if (existing[j] !== current) existing[j].remove();
     if (!current) notify({ type: "updateShown" });
-    if (current && signature === sectionSignature && current === container.lastElementChild) {
+    if (current && current === container.lastElementChild && (signature === sectionSignature || structure === sectionStructure)) {
+      if (signature !== sectionSignature) showChoices(current);
+      sectionSignature = signature;
       renderUpdateRow(current);
       return;
     }
@@ -1146,6 +1169,7 @@ function pageMain(config) {
     else container.appendChild(next);
     if (next !== container.lastElementChild) container.appendChild(next);
     sectionSignature = signature;
+    sectionStructure = structure;
     var trigger = openKey ? next.querySelector('.t3x-trigger[data-list="' + openKey + '"]') : null;
     if (focusedOption !== null && trigger && !trigger.disabled) openList(trigger, focusedOption);
     else if (hadFocus) {
@@ -1419,7 +1443,7 @@ const PAGE_CSS = `
 .dark .t3x-seg-btn[aria-checked="true"] { background: color-mix(in srgb, var(--t3x-input) 72%, transparent); }
 .t3x-select { position: relative; flex: none; }
 .t3x-trigger {
-  display: inline-flex; align-items: center; gap: .375rem; min-width: 10rem; height: 1.75rem; padding: 0 calc(.625rem - 1px); justify-content: space-between;
+  display: inline-flex; align-items: center; gap: .375rem; width: 12rem; height: 1.75rem; padding: 0 calc(.625rem - 1px); justify-content: space-between;
   box-sizing: border-box; border: 1px solid var(--t3x-input); border-radius: var(--radius, .5rem); background: var(--background);
   color: var(--t3x-fg); box-shadow: 0 1px 2px rgb(0 0 0 / 0.05); font: inherit; font-size: .875rem; line-height: 1.25rem; cursor: pointer;
 }
@@ -1445,7 +1469,7 @@ const PAGE_CSS = `
 .t3x-option-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .t3x-option-note { flex: 0 1 auto; min-width: 0; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; font-size: .75rem; color: var(--t3x-muted); }
 .t3x-error { margin: 0; padding: .75rem 1rem; color: var(--destructive); }
-.t3x-trigger > span { min-width: 0; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t3x-trigger > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
 #t3-extras-preferred { min-width: min(22rem, calc(100vw - 2rem)); }
 #t3-extras-preferred .t3x-option { flex-wrap: wrap; }
 #t3-extras-preferred .t3x-option-note { flex-basis: 100%; max-width: none; box-sizing: border-box; padding-inline-start: 1.5rem; white-space: normal; }
