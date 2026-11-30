@@ -169,20 +169,6 @@ function pageMain(config) {
     return "Banked: " + what;
   }
 
-  function bankedNode(resets) {
-    var node = el("div", "t3x-banked", bankedText(resets));
-    if (resets.nextExpiresAt) {
-      node.appendChild(document.createTextNode(" · next expires "));
-      node.appendChild(resetNode(resets.nextExpiresAt, "", true));
-    }
-    if (resets.options.length) {
-      node.title = resets.options.map(function (option) {
-        return option.label + " × " + option.count + (option.expiresAt ? ", expires " + stamp(option.expiresAt) : "");
-      }).join("\n");
-    }
-    return node;
-  }
-
   function ensureStyle() {
     if (document.getElementById(STYLE_ID) || !document.head) return;
     var style = el("style");
@@ -503,7 +489,6 @@ function pageMain(config) {
         line.appendChild(mark);
         row.appendChild(line);
       });
-      if (account.resets) row.appendChild(bankedNode(account.resets));
       list.appendChild(row);
     });
     popBody.appendChild(list);
@@ -1487,7 +1472,6 @@ const PAGE_CSS = `
 .t3x-acct-label { min-width: 0; display: inline-flex; align-items: center; gap: .25rem; }
 .t3x-star { flex: none; display: inline-flex; color: var(--t3x-accent, var(--t3x-muted)); }
 .t3x-star svg { width: .6875rem; height: .6875rem; fill: currentColor; }
-.t3x-banked { margin-top: .1875rem; color: var(--t3x-muted); overflow-wrap: anywhere; }
 `;
 
 function buildExtrasPageSource({ binding, receiver, protocol = "t3code:", refreshMs = 60 * 1000, dimAfterMs = 30 * 60 * 1000 }) {

@@ -260,15 +260,15 @@ async function run() {
   const marks = JSON.parse(await evaluate(sessionId, `JSON.stringify([...document.querySelectorAll("[data-t3-extras-usage-pop] .t3x-acct")].map((row) => [
     row.querySelector(".t3x-acct-name").innerText.trim(),
     !!row.querySelector('[role=img][aria-label="Preferred account"]'),
-    row.querySelector(".t3x-banked")?.innerText.replace(/\\s+/g, " ").trim() ?? null,
+    row.innerText.includes("Banked"),
   ]))`));
   const expectedMarks = [
-    ["Claude 1", false, null],
-    ["Claude 2", false, "Banked: Weekly reset, Fable reset · next expires in 10d"],
-    ["Codex Ai", false, null],
-    ["Codex Ai2", true, "Banked: 4 resets · next expires in 3h 1m"],
+    ["Claude 1", false, false],
+    ["Claude 2", false, false],
+    ["Codex Ai", false, false],
+    ["Codex Ai2", true, false],
   ];
-  if (JSON.stringify(marks) !== JSON.stringify(expectedMarks)) throw new Error(`Unexpected preferred marks or banked resets: ${JSON.stringify(marks)}`);
+  if (JSON.stringify(marks) !== JSON.stringify(expectedMarks)) throw new Error(`Unexpected preferred marks or banked resets in the usage list: ${JSON.stringify(marks)}`);
   // Each limit has its own line, and the pace arrows follow T3 Code's rule:
   // 100% used with seven eighths of the week gone is ahead, 41% is under.
   const lines = JSON.parse(await evaluate(sessionId, `JSON.stringify([...document.querySelectorAll("[data-t3-extras-usage-pop] .t3x-window-line")].map((line) => [line.innerText.replace(/\\s+/g, " ").trim(), line.querySelector("[data-pace]")?.getAttribute("data-pace") ?? null]))`));

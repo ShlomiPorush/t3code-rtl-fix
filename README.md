@@ -260,8 +260,7 @@ button. Escape closes the list. See [Updates from T3 Code](#updates-from-t3-code
 - The numbers come from the files where T3 Code keeps what it last read about
   each account. The fix only reads them, and only the account's name, color,
   provider, limit windows, and banked resets reach the page.
-- An account's banked resets show below its limits, with when the next one
-  expires, and a star marks each preferred account. See
+- A star marks each preferred account. See
   [Preferred accounts](docs/preferred-accounts.md).
 - An account shows while T3 Code checked it in the last 24 hours. Its row in
   the list fades when the check is older than 30 minutes.

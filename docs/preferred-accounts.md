@@ -22,8 +22,7 @@ A preferred account that T3 Code no longer lists shows as **Not found**. Select
 it to remove it.
 
 The usage list that opens from the usage chips in the sidebar marks each
-preferred account with a star. It also shows the banked resets of each account
-and when the next one expires.
+preferred account with a star.
 
 ## Read the choice
 
