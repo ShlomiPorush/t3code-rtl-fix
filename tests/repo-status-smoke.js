@@ -833,7 +833,7 @@ async function checkDrag(sessionId) {
   await evaluate(sessionId, `(() => {
     const field = document.createElement("textarea");
     field.id = "composer";
-    field.style.cssText = "position: fixed; left: 10px; bottom: 10px; width: 300px; height: 80px;";
+    field.style.cssText = "position: fixed; left: 10px; bottom: 10px; width: 120px; height: 80px;";
     document.body.appendChild(field);
     field.focus();
     return 1;
@@ -893,6 +893,9 @@ async function checkDrag(sessionId) {
       await wait(400);
       if (!(await evaluate(sessionId, TIP_SHOWN))) throw new Error("The tooltip closed during a drag");
       await evaluate(sessionId, `(() => { const field = document.getElementById("composer"); field.value = ""; field.setSelectionRange(0, 0); return 1; })()`);
+      if (!(await evaluate(sessionId, `document.elementFromPoint(${target.x}, ${target.y})?.id === "composer"`))) {
+        throw new Error(`The ${kind} tooltip covers the composer where the drop lands`);
+      }
       for (const type of ["dragEnter", "dragOver", "drop"]) {
         await send("Input.dispatchDragEvent", { type, x: target.x, y: target.y, data }, sessionId);
       }
@@ -1133,7 +1136,7 @@ async function checkNewerCounts(sessionId) {
     rows: [{ group: "branches", kind: "branches-remote", label: "Remote", count: ${JSON.stringify(count)}, detail: {
       title: "Remote branches",
       summary: ${JSON.stringify(count)} + " on GitHub",
-      sections: [{ items: [{ text: "feature/x", link: "tree/feature/x" }], more: 0 }],
+      sections: [{ items: [{ text: "feature/x", link: "tree/feature/x", row: { icon: "branches-local", tone: "success" } }], more: 0 }],
     } }],
   })`;
   await waitFor(sessionId, `!!document.querySelector('[data-t3-rtl-repo-status] [data-kind="branches-remote"]')`, "the Remote row");

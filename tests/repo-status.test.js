@@ -592,10 +592,15 @@ test("branch rows form one group with branches in their tooltips", () => {
   assert.deepEqual(tipLists(rows[1]), [["", Array.from({ length: 100 }, (_, i) => `b${i}`), 20]]);
   assert.deepEqual(rows[1].detail.sections[0].items[0], {
     text: "b0",
+    row: { icon: "branches-local", tone: "merged" },
     time: daysAgo(0),
     link: "tree/b0",
-    badges: [{ text: "Merged", tone: "success" }],
+    badges: [{ text: "Merged", tone: "merged" }],
   });
+  const tones = (row) => row.detail.sections.flatMap((section) => section.items.map((item) => [item.text, item.row.tone]));
+  assert.deepEqual(tones(rows[1]).slice(0, 2), [["b0", "merged"], ["b1", "success"]]);
+  assert.deepEqual(tones(rows[2]), [["m1", "merged"], ["d1", "critical"]]);
+  assert.deepEqual(tones(rows[3]), [["old", "muted"]]);
   assert.equal(rows[1].detail.sections[0].link, "branches/all");
   assert.equal(rows[1].detail.note, undefined);
   assert.deepEqual(tipLists(rows[2]), [
@@ -675,11 +680,11 @@ test("the security tooltip groups alerts by source and severity", () => {
   assert.deepEqual(dependabot.items.map((item) => item.text), ["b", "d", "c", "a"]);
   assert.equal(dependabot.more, 146);
   assert.deepEqual(codeScanning.items, [
-    { text: "XSS", meta: ["src/x.js"], badges: [{ text: "Medium", tone: "medium" }] },
+    { text: "XSS", row: { icon: "security", tone: "medium" }, badges: [{ text: "Medium", tone: "medium" }], meta: ["src/x.js"] },
   ]);
   assert.deepEqual(secretScanning, {
     title: "Secret scanning · 1",
-    items: [{ text: "GitHub Token" }],
+    items: [{ text: "GitHub Token", row: { icon: "security", tone: "critical" }, badges: [] }],
     more: 0,
   });
   assert.equal(row.detail.note, "Severities count the first 4 Dependabot alerts.");
@@ -723,6 +728,7 @@ test("a local branch shows how it stands against its upstream", () => {
       ["fork", "ahead 2, behind 1", "medium"],
     ],
   );
+  assert.ok(local.detail.sections[0].items.every((item) => item.row.icon === "branches-local" && item.row.tone === item.badges[0].tone));
 });
 
 test("GitHub details are read into plain fields, and a found secret is dropped", async () => {
