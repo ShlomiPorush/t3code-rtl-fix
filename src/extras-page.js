@@ -988,6 +988,13 @@ function pageMain(config) {
       }),
     ));
     card.appendChild(settingRow(
+      "Hide thread details while the side panel is open",
+      "Close the thread details card when the side panel opens, and open it again when the panel closes. If you open the card while the panel is open, it stays open.",
+      sw(settings.hideThreadDetailsWithPanel === true, locked, "Hide thread details while the side panel is open", function (value) {
+        change({ type: "set", key: "hideThreadDetailsWithPanel", value: value });
+      }),
+    ));
+    card.appendChild(settingRow(
       "Usage limits in the sidebar",
       "Show the usage of the chosen accounts in the sidebar footer.",
       sw(settings.usageLimits, locked, "Usage limits in the sidebar", function (value) {
@@ -1174,6 +1181,63 @@ function pageMain(config) {
   // ---- Updates ------------------------------------------------------------
 
   var queued = false;
+  var DETAILS_HIDDEN_KEY = "t3-rtl-fix:details-hidden-for-panel";
+  var panelWasOpen = null;
+  var detailsRoute = null;
+  var detailsHiddenRoutes = (function () {
+    try {
+      var stored = JSON.parse(sessionStorage.getItem(DETAILS_HIDDEN_KEY));
+      return Array.isArray(stored) ? stored : [];
+    } catch (error) {
+      return [];
+    }
+  })();
+
+  function setDetailsHiddenForPanel(path, hidden) {
+    var index = detailsHiddenRoutes.indexOf(path);
+    if (hidden === (index !== -1)) return;
+    if (hidden) detailsHiddenRoutes.push(path);
+    else detailsHiddenRoutes.splice(index, 1);
+    try {
+      if (detailsHiddenRoutes.length) sessionStorage.setItem(DETAILS_HIDDEN_KEY, JSON.stringify(detailsHiddenRoutes));
+      else sessionStorage.removeItem(DETAILS_HIDDEN_KEY);
+    } catch (error) {}
+  }
+
+  function detailsToggle() {
+    var toggles = document.querySelectorAll('[data-thread-panel-toggle] button[data-slot="toggle"][aria-pressed]');
+    for (var i = 0; i < toggles.length; i++) {
+      if (toggles[i].getClientRects().length) return toggles[i];
+    }
+    return null;
+  }
+
+  function syncThreadDetailsWithPanel() {
+    var toggle = state.settings && state.settings.hideThreadDetailsWithPanel ? detailsToggle() : null;
+    if (!toggle) {
+      panelWasOpen = null;
+      return;
+    }
+    var path = route();
+    if (path !== detailsRoute) {
+      detailsRoute = path;
+      panelWasOpen = null;
+    }
+    var panelOpen = document.querySelector("[data-right-panel-surface-content]") !== null;
+    var detailsOpen = toggle.getAttribute("aria-pressed") === "true";
+    var hiddenHere = detailsHiddenRoutes.indexOf(path) !== -1;
+    if (panelOpen && panelWasOpen === false && detailsOpen) {
+      setDetailsHiddenForPanel(path, true);
+      toggle.click();
+    } else if (panelOpen && detailsOpen && hiddenHere) {
+      setDetailsHiddenForPanel(path, false);
+    } else if (!panelOpen && hiddenHere) {
+      if (detailsOpen) setDetailsHiddenForPanel(path, false);
+      else toggle.click();
+    }
+    panelWasOpen = panelOpen;
+  }
+
   function retire() {
     retired = true;
     observer.disconnect();
@@ -1196,6 +1260,7 @@ function pageMain(config) {
       notify(message);
     }
     ensureStyle();
+    syncThreadDetailsWithPanel();
     renderStrip();
     if (popAnchor) renderPopFoot();
     renderSection();

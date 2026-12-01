@@ -338,6 +338,10 @@ the fix:
   width (736 pixels), or 832, 928, or 1024 pixels, between T3 Code's
   Comfortable and Wide. It applies while T3 Code's Appearance > Chat width is
   Comfortable, so Wide and Full still work as T3 Code made them.
+- **Hide thread details while the side panel is open** closes the thread
+  details card when the side panel opens and opens it again when the panel
+  closes, in the same thread. A card you open or close yourself while the
+  panel is open stays as you left it. It is off by default.
 - **Usage limits in the sidebar** turns the chips on or off.
 - **Accounts** chooses the accounts the chips show. An account you hid stays in
   the list, so you can show it again.
