@@ -440,20 +440,11 @@ function compact(badges) {
   return badges.filter(Boolean);
 }
 
-function stateRow(icon, tone) {
-  return { icon, tone };
-}
-
-function numberLead(number) {
-  return Number.isInteger(number) && number > 0 ? `#${number}` : undefined;
-}
-
 function alertItem(alert, text, link, tone = alert.severity || "muted") {
-  const lead = numberLead(alert.number);
   return withLink({
-    ...(lead ? { lead } : {}),
+    ...(link ? { lead: `#${alert.number}` } : {}),
     text,
-    row: stateRow("security", tone),
+    row: { icon: "security", tone },
     badges: compact([severityBadge(alert.severity)]),
   }, link);
 }
@@ -539,7 +530,7 @@ function deploymentItem(deployment) {
   const item = {
     text: deployment.ref || deployment.commit || "Unknown commit",
     meta: compact([deployment.creator, deployment.ref ? deployment.commit : ""]),
-    row: stateRow("deployment", state.tone),
+    row: { icon: "deployment", tone: state.tone },
     time: deployment.time,
     badges: [state],
   };
@@ -576,8 +567,7 @@ function localBadge(branch) {
 }
 
 const MERGED_BADGE = { text: "Merged", tone: "merged" };
-const branchItem = (branch, tone = "muted") => ({ text: branch.name, row: stateRow("branches-local", tone), time: branch.time });
-// A branch on GitHub links to its files there.
+const branchItem = (branch, tone = "muted") => ({ text: branch.name, row: { icon: "branches-local", tone }, time: branch.time });
 const githubBranchItem = (branch, tone) => withLink(branchItem(branch, tone), branchLink(branch.name));
 const ALL_BRANCHES = "branches/all";
 const UNKNOWN_NOTE = "Some branches could not be checked, so there may be more.";
@@ -598,7 +588,7 @@ function branchDetails(branches) {
       summary: `${countText(remote)} on GitHub`,
       sections: [
         listSection(remote.branches, remote.value, (branch) => ({
-          ...githubBranchItem(branch, branch.merged ? "merged" : "success"),
+          ...githubBranchItem(branch, branch.merged ? "merged" : "muted"),
           badges: branch.merged ? [MERGED_BADGE] : [],
         }), null, ALL_BRANCHES),
       ],
@@ -1556,6 +1546,9 @@ const PAGE_CSS = `
   transform: none;
   pointer-events: auto;
 }
+.${TIP_CLASS}[data-shown][data-dragging] {
+  pointer-events: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .${TIP_CLASS} { transition: none; transform: none; }
 }
@@ -1655,6 +1648,7 @@ const PAGE_CSS = `
 }
 .${TIP_CLASS} .t3-rtl-tip-item .t3-rtl-tip-badge {
   display: inline-block;
+  flex: none;
   min-width: 1.5rem;
 }
 .${TIP_CLASS} .t3-rtl-row-initial {
@@ -1701,9 +1695,12 @@ const PAGE_CSS = `
   line-height: 1rem;
   font-variant-numeric: tabular-nums;
 }
-.${TIP_CLASS} .t3-rtl-row-author,
-.${TIP_CLASS} .t3-rtl-row-repo,
 .${TIP_CLASS} .t3-rtl-row-detail {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.${TIP_CLASS} .t3-rtl-row-author,
+.${TIP_CLASS} .t3-rtl-row-repo {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2039,7 +2036,8 @@ function buildRepoStatusPageSource() {
     if (linked) linkTo(node, target);
     node.draggable = true;
     node.tabIndex = -1;
-    node.dataset.quote = [item.lead, item.text, githubLinked ? node.href : ""]
+    const card = Object.hasOwn(rowTones, item.row.icon);
+    node.dataset.quote = [card ? item.lead : "", item.text, githubLinked ? node.href : ""]
       .map((part) => (part == null ? "" : String(part).trim()))
       .filter(Boolean)
       .join(" ");
@@ -2055,7 +2053,6 @@ function buildRepoStatusPageSource() {
         isDraft: pull.isDraft === true,
       });
     }
-    node.dataset.row = "";
     node.append(...rowParts(item));
     return node;
   };
@@ -2336,10 +2333,12 @@ function buildRepoStatusPageSource() {
       // a drag that allows only a copy would end without a drop there.
       event.dataTransfer.effectAllowed = item.dataset.pull ? "copyMove" : "copy";
       dragging = true;
+      tip.dataset.dragging = "";
       clearTimeout(hideTimer);
     });
     tip.addEventListener("dragend", () => {
       dragging = false;
+      delete tip.dataset.dragging;
       const anchor = tipAnchor;
       hideTip();
       // Counts that arrived during the drag show now.

@@ -598,7 +598,7 @@ test("branch rows form one group with branches in their tooltips", () => {
     badges: [{ text: "Merged", tone: "merged" }],
   });
   const tones = (row) => row.detail.sections.flatMap((section) => section.items.map((item) => [item.text, item.row.tone]));
-  assert.deepEqual(tones(rows[1]).slice(0, 2), [["b0", "merged"], ["b1", "success"]]);
+  assert.deepEqual(tones(rows[1]).slice(0, 2), [["b0", "merged"], ["b1", "muted"]]);
   assert.deepEqual(tones(rows[2]), [["m1", "merged"], ["d1", "critical"]]);
   assert.deepEqual(tones(rows[3]), [["old", "muted"]]);
   assert.equal(rows[1].detail.sections[0].link, "branches/all");
