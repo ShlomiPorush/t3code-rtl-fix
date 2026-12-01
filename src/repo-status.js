@@ -440,6 +440,15 @@ function compact(badges) {
   return badges.filter(Boolean);
 }
 
+function alertItem(alert, text, link, tone = alert.severity || "muted") {
+  return withLink({
+    ...(link ? { lead: `#${alert.number}` } : {}),
+    text,
+    row: { icon: "security", tone },
+    badges: compact([severityBadge(alert.severity)]),
+  }, link);
+}
+
 function issueDetail(issues) {
   return {
     title: "Issues",
@@ -485,10 +494,8 @@ function securityDetail(total, { dependabot, codeScanning, secretScanning }) {
   if (dependabot) {
     const alerts = dependabot.alerts || [];
     sections.push({
-      ...listSection([...alerts].sort(bySeverity), dependabot.value, (alert) => withLink({
-        text: alert.package || "Unknown package",
-        badges: compact([severityBadge(alert.severity)]),
-      }, numberLink("security/dependabot", alert.number)), `Dependabot · ${countText(dependabot)}`, "security/dependabot"),
+      ...listSection([...alerts].sort(bySeverity), dependabot.value, (alert) =>
+        alertItem(alert, alert.package || "Unknown package", numberLink("security/dependabot", alert.number)), `Dependabot · ${countText(dependabot)}`, "security/dependabot"),
       chips: alerts.length > 1 ? severityChips(alerts) : [],
     });
     if (alerts.length < dependabot.value) {
@@ -498,18 +505,16 @@ function securityDetail(total, { dependabot, codeScanning, secretScanning }) {
   if (codeScanning) {
     const alerts = codeScanning.alerts || [];
     sections.push({
-      ...listSection([...alerts].sort(bySeverity), codeScanning.value, (alert) => withLink({
-        text: alert.rule || "Unnamed rule",
+      ...listSection([...alerts].sort(bySeverity), codeScanning.value, (alert) => ({
+        ...alertItem(alert, alert.rule || "Unnamed rule", numberLink("security/code-scanning", alert.number)),
         meta: compact([alert.path]),
-        badges: compact([severityBadge(alert.severity)]),
-      }, numberLink("security/code-scanning", alert.number)), `Code scanning · ${countText(codeScanning)}`, "security/code-scanning", codeScanning.capped),
+      }), `Code scanning · ${countText(codeScanning)}`, "security/code-scanning", codeScanning.capped),
       chips: alerts.length > 1 ? severityChips(alerts) : [],
     });
   }
   if (secretScanning) {
-    sections.push(listSection(secretScanning.alerts, secretScanning.value, (alert) => withLink({
-      text: alert.type || "Unknown secret type",
-    }, numberLink("security/secret-scanning", alert.number)), `Secret scanning · ${countText(secretScanning)}`, "security/secret-scanning", secretScanning.capped));
+    sections.push(listSection(secretScanning.alerts, secretScanning.value, (alert) =>
+      alertItem(alert, alert.type || "Unknown secret type", numberLink("security/secret-scanning", alert.number), "critical"), `Secret scanning · ${countText(secretScanning)}`, "security/secret-scanning", secretScanning.capped));
   }
   const detail = { title: "Security alerts", summary: `${countText(total)} open`, sections };
   if (notes.length) detail.note = notes.join(" ");
@@ -521,11 +526,13 @@ function deploymentState(deployment) {
 }
 
 function deploymentItem(deployment) {
+  const state = deploymentState(deployment);
   const item = {
     text: deployment.ref || deployment.commit || "Unknown commit",
     meta: compact([deployment.creator, deployment.ref ? deployment.commit : ""]),
+    row: { icon: "deployment", tone: state.tone },
     time: deployment.time,
-    badges: [deploymentState(deployment)],
+    badges: [state],
   };
   return deployment.url ? { ...item, url: deployment.url } : item;
 }
@@ -559,9 +566,9 @@ function localBadge(branch) {
   return { text: branch.track, tone: branch.track.includes("behind") ? "medium" : "info" };
 }
 
-const branchItem = (branch) => ({ text: branch.name, time: branch.time });
-// A branch on GitHub links to its files there.
-const githubBranchItem = (branch) => withLink(branchItem(branch), branchLink(branch.name));
+const MERGED_BADGE = { text: "Merged", tone: "merged" };
+const branchItem = (branch, tone = "muted") => ({ text: branch.name, row: { icon: "branches-local", tone }, time: branch.time });
+const githubBranchItem = (branch, tone) => withLink(branchItem(branch, tone), branchLink(branch.name));
 const ALL_BRANCHES = "branches/all";
 const UNKNOWN_NOTE = "Some branches could not be checked, so there may be more.";
 
@@ -581,8 +588,8 @@ function branchDetails(branches) {
       summary: `${countText(remote)} on GitHub`,
       sections: [
         listSection(remote.branches, remote.value, (branch) => ({
-          ...githubBranchItem(branch),
-          badges: branch.merged ? [{ text: "Merged", tone: "success" }] : [],
+          ...githubBranchItem(branch, branch.merged ? "merged" : "muted"),
+          badges: branch.merged ? [MERGED_BADGE] : [],
         }), null, ALL_BRANCHES),
       ],
     };
@@ -594,10 +601,10 @@ function branchDetails(branches) {
       title: "Local branches",
       summary: `${countText(local)} in this folder`,
       sections: [
-        listSection(local.branches, local.value, (branch) => withLink({
-          ...branchItem(branch),
-          badges: [localBadge(branch)],
-        }, localLink(branch))),
+        listSection(local.branches, local.value, (branch) => {
+          const badge = localBadge(branch);
+          return withLink({ ...branchItem(branch, badge.tone), badges: [badge] }, localLink(branch));
+        }),
       ],
       note: "Ahead and behind come from the last fetch.",
     };
@@ -609,10 +616,10 @@ function branchDetails(branches) {
       summary: `${countText(dead)} to clean up`,
       sections: [
         dead.merged.length
-          ? listSection(dead.merged, dead.merged.length, githubBranchItem, "Merged on GitHub", ALL_BRANCHES)
+          ? listSection(dead.merged, dead.merged.length, (branch) => githubBranchItem(branch, "merged"), "Merged on GitHub", ALL_BRANCHES)
           : null,
         dead.deleted.length
-          ? listSection(dead.deleted, dead.deleted.length, branchItem, "Deleted on GitHub")
+          ? listSection(dead.deleted, dead.deleted.length, (branch) => branchItem(branch, "critical"), "Deleted on GitHub")
           : null,
       ].filter(Boolean),
     };
@@ -1502,15 +1509,15 @@ const PAGE_CSS = `
   --t3-rtl-tip-muted: var(--muted-foreground, #71717a);
   --t3-rtl-tip-success: var(--success, #16a34a);
   --t3-rtl-tip-info: var(--info, #2563eb);
+  --t3-rtl-tip-merged: #7c3aed;
   position: fixed;
   inset: auto;
   top: 0;
   left: 0;
   z-index: 2147483647;
   box-sizing: border-box;
-  width: max-content;
-  min-width: 240px;
-  max-width: min(360px, calc(100vw - 16px));
+  width: 20rem;
+  max-width: calc(100vw - 16px);
   max-height: calc(100vh - 16px);
   scrollbar-width: thin;
   margin: 0;
@@ -1539,6 +1546,9 @@ const PAGE_CSS = `
   transform: none;
   pointer-events: auto;
 }
+.${TIP_CLASS}[data-shown][data-dragging] {
+  pointer-events: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .${TIP_CLASS} { transition: none; transform: none; }
 }
@@ -1555,8 +1565,6 @@ const PAGE_CSS = `
   font-weight: 600;
 }
 .${TIP_CLASS} .t3-rtl-tip-summary,
-.${TIP_CLASS} .t3-rtl-tip-lead,
-.${TIP_CLASS} .t3-rtl-tip-meta,
 .${TIP_CLASS} .t3-rtl-tip-more,
 .${TIP_CLASS} .t3-rtl-tip-note {
   color: var(--muted-foreground, #71717a);
@@ -1581,51 +1589,11 @@ const PAGE_CSS = `
   text-transform: uppercase;
   color: var(--muted-foreground, #71717a);
 }
-.${TIP_CLASS} .t3-rtl-tip-chips,
-.${TIP_CLASS} .t3-rtl-tip-badges {
+.${TIP_CLASS} .t3-rtl-tip-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-}
-.${TIP_CLASS} .t3-rtl-tip-chips {
   margin: 2px 0 3px;
-}
-.${TIP_CLASS} .t3-rtl-tip-item {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: 8px;
-  row-gap: 2px;
-  padding: 3px 0;
-}
-.${TIP_CLASS} .t3-rtl-tip-lead {
-  font-variant-numeric: tabular-nums;
-}
-.${TIP_CLASS} .t3-rtl-tip-text {
-  grid-column: 2;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
-.${TIP_CLASS} .t3-rtl-tip-item:not([data-lead]) .t3-rtl-tip-text {
-  grid-column: 1 / -1;
-}
-.${TIP_CLASS} .t3-rtl-tip-sub {
-  grid-column: 2;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  min-width: 0;
-}
-.${TIP_CLASS} .t3-rtl-tip-item:not([data-lead]) .t3-rtl-tip-sub {
-  grid-column: 1 / -1;
-}
-.${TIP_CLASS} .t3-rtl-tip-meta {
-  font-size: 11px;
-  overflow-wrap: anywhere;
 }
 .${TIP_CLASS} .t3-rtl-tip-badge {
   --t3-rtl-tip-tone: var(--t3-rtl-tip-muted);
@@ -1650,23 +1618,18 @@ const PAGE_CSS = `
 .${TIP_CLASS} .t3-rtl-tip-badge[data-tone="low"] { --t3-rtl-tip-tone: var(--t3-rtl-tip-low); }
 .${TIP_CLASS} .t3-rtl-tip-badge[data-tone="success"] { --t3-rtl-tip-tone: var(--t3-rtl-tip-success); }
 .${TIP_CLASS} .t3-rtl-tip-badge[data-tone="info"] { --t3-rtl-tip-tone: var(--t3-rtl-tip-info); }
-/* An item with badges only keeps them on its line. */
-.${TIP_CLASS} .t3-rtl-tip-item[data-inline] {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.${TIP_CLASS} .t3-rtl-tip-item[data-inline] .t3-rtl-tip-sub {
-  flex: none;
-}
+.${TIP_CLASS} .t3-rtl-tip-badge[data-tone="merged"] { --t3-rtl-tip-tone: var(--t3-rtl-tip-merged); }
 .${TIP_CLASS} .t3-rtl-tip-more {
   padding-top: 2px;
   font-size: 11px;
 }
 .${TIP_CLASS} .t3-rtl-tip-item {
-  margin: 0 -6px;
-  padding: 3px 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0 -8px;
+  padding: 4px 8px;
   border-radius: 6px;
 }
 .${TIP_CLASS} a.t3-rtl-tip-item {
@@ -1683,20 +1646,12 @@ const PAGE_CSS = `
   background: color-mix(in srgb, currentColor 8%, transparent);
   outline: none;
 }
-.${TIP_CLASS}:has(.t3-rtl-tip-item[data-row]) {
-  width: 20rem;
-}
-.${TIP_CLASS} .t3-rtl-tip-item[data-row] {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  margin: 0 -8px;
-  padding: 4px 8px;
-}
-.${TIP_CLASS} .t3-rtl-tip-item[data-row] .t3-rtl-tip-badge {
+.${TIP_CLASS} .t3-rtl-tip-item .t3-rtl-tip-badge {
   display: inline-block;
   min-width: 1.5rem;
+}
+.${TIP_CLASS} .t3-rtl-row-detail ~ .t3-rtl-tip-badge {
+  flex: none;
 }
 .${TIP_CLASS} .t3-rtl-row-initial {
   display: flex;
@@ -1712,6 +1667,17 @@ const PAGE_CSS = `
   width: 1rem;
   height: 1rem;
 }
+.${TIP_CLASS} .t3-rtl-row-state[data-tone="high"] { color: var(--t3-rtl-tip-high); }
+.${TIP_CLASS} .t3-rtl-row-state[data-tone="medium"] { color: var(--t3-rtl-tip-medium); }
+.${TIP_CLASS} .t3-rtl-row-state[data-tone="info"] { color: var(--t3-rtl-tip-info); }
+.${TIP_CLASS} .t3-rtl-row-state[data-tone="success"] { color: var(--color-emerald-600, #059669); }
+.${TIP_CLASS} .t3-rtl-row-state[data-tone="merged"] { color: var(--color-violet-600, #7c3aed); }
+.${TIP_CLASS} .t3-rtl-row-state[data-tone="critical"] { color: var(--color-red-600, #dc2626); }
+.${TIP_CLASS} .t3-rtl-row-state:is([data-tone="low"], [data-tone="muted"]) { color: var(--color-zinc-500, #71717a); }
+.dark .${TIP_CLASS} .t3-rtl-row-state[data-tone="success"] { color: color-mix(in srgb, var(--color-emerald-300, #6ee7b7) 90%, transparent); }
+.dark .${TIP_CLASS} .t3-rtl-row-state[data-tone="merged"] { color: color-mix(in srgb, var(--color-violet-300, #c4b5fd) 90%, transparent); }
+.dark .${TIP_CLASS} .t3-rtl-row-state[data-tone="critical"] { color: color-mix(in srgb, var(--color-red-300, #fca5a5) 90%, transparent); }
+.dark .${TIP_CLASS} .t3-rtl-row-state:is([data-tone="low"], [data-tone="muted"]) { color: color-mix(in srgb, var(--color-zinc-400, #a1a1aa) 80%, transparent); }
 .${TIP_CLASS} .t3-rtl-row-body {
   flex: 1;
   min-width: 0;
@@ -1730,6 +1696,10 @@ const PAGE_CSS = `
   font-size: 0.75rem;
   line-height: 1rem;
   font-variant-numeric: tabular-nums;
+}
+.${TIP_CLASS} .t3-rtl-row-detail {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .${TIP_CLASS} .t3-rtl-row-author,
 .${TIP_CLASS} .t3-rtl-row-repo {
@@ -1960,20 +1930,6 @@ function buildRepoStatusPageSource() {
     return node;
   };
 
-  const ago = (time) => {
-    if (typeof time !== "number" || !Number.isFinite(time)) return "";
-    const minutes = Math.max(0, Math.floor((Date.now() - time) / 60000));
-    if (minutes < 1) return "just now";
-    const unit = (value, word) => value + " " + word + (value === 1 ? "" : "s") + " ago";
-    if (minutes < 60) return unit(minutes, "minute");
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) return unit(hours, "hour");
-    const days = Math.floor(hours / 24);
-    if (days < 60) return unit(days, "day");
-    if (days < 730) return unit(Math.floor(days / 30), "month");
-    return unit(Math.floor(days / 365), "year");
-  };
-
   const shortAgo = (time) => {
     if (typeof time !== "number" || !Number.isFinite(time)) return "";
     const minutes = Math.max(0, Math.floor((Date.now() - time) / 60000));
@@ -2024,15 +1980,22 @@ function buildRepoStatusPageSource() {
   };
 
   const rowParts = (item) => {
+    const card = Object.hasOwn(rowTones, item.row.icon);
     const state = icon(item.row.icon);
-    state.setAttribute("class", "t3-rtl-row-state lucide " + rowTones[item.row.icon]);
+    state.setAttribute("class", "t3-rtl-row-state lucide" + (card ? " " + rowTones[item.row.icon] : ""));
+    if (!card && item.row.tone) state.dataset.tone = item.row.tone;
     const first = make("span", "t3-rtl-row-line");
-    first.appendChild(make("span", "t3-rtl-row-number", item.lead));
+    if (item.lead) first.appendChild(make("span", "t3-rtl-row-number", item.lead));
     const title = make("span", "t3-rtl-row-title", item.text);
     title.dir = "auto";
     first.appendChild(title);
     const second = make("span", "t3-rtl-row-meta");
-    if (item.row.author) {
+    if (!card && item.meta && item.meta.length) {
+      const detail = make("span", "t3-rtl-row-detail", item.meta.join(" · "));
+      detail.dir = "auto";
+      second.appendChild(detail);
+    }
+    if (card && item.row.author) {
       const named = make("span", "t3-rtl-row-actor");
       const initial = () => {
         const letter = make("span", "t3-rtl-row-avatar t3-rtl-row-initial", [...item.row.author][0].toUpperCase());
@@ -2055,8 +2018,10 @@ function buildRepoStatusPageSource() {
       named.appendChild(make("span", "t3-rtl-row-author", item.row.author));
       second.appendChild(named);
     }
-    second.appendChild(githubMark());
-    second.appendChild(make("span", "t3-rtl-row-repo", tipRepo));
+    if (card) {
+      second.appendChild(githubMark());
+      second.appendChild(make("span", "t3-rtl-row-repo", tipRepo));
+    }
     for (const data of item.badges || []) second.appendChild(badge(data));
     const when = rowAgo(item.time);
     if (when) second.appendChild(make("span", "t3-rtl-row-time", when));
@@ -2073,7 +2038,8 @@ function buildRepoStatusPageSource() {
     if (linked) linkTo(node, target);
     node.draggable = true;
     node.tabIndex = -1;
-    node.dataset.quote = [item.lead, item.text, githubLinked ? node.href : ""]
+    const card = Object.hasOwn(rowTones, item.row.icon);
+    node.dataset.quote = [card ? item.lead : "", item.text, githubLinked ? node.href : ""]
       .map((part) => (part == null ? "" : String(part).trim()))
       .filter(Boolean)
       .join(" ");
@@ -2089,31 +2055,7 @@ function buildRepoStatusPageSource() {
         isDraft: pull.isDraft === true,
       });
     }
-    if (item.row) {
-      node.dataset.row = "";
-      node.append(...rowParts(item));
-      return node;
-    }
-    if (item.lead) {
-      node.dataset.lead = "";
-      node.appendChild(make("span", "t3-rtl-tip-lead", item.lead));
-    }
-    const text = make("span", "t3-rtl-tip-text", item.text);
-    text.dir = "auto";
-    node.appendChild(text);
-    const meta = [...(item.meta || []), ago(item.time)].filter(Boolean).join(" · ");
-    const badges = item.badges || [];
-    if (!item.lead && !meta && badges.length) node.dataset.inline = "";
-    if (meta || badges.length) {
-      const sub = make("div", "t3-rtl-tip-sub");
-      if (meta) {
-        const metaNode = make("span", "t3-rtl-tip-meta", meta);
-        metaNode.dir = "auto";
-        sub.appendChild(metaNode);
-      }
-      for (const data of badges) sub.appendChild(badge(data));
-      node.appendChild(sub);
-    }
+    node.append(...rowParts(item));
     return node;
   };
 
@@ -2393,10 +2335,12 @@ function buildRepoStatusPageSource() {
       // a drag that allows only a copy would end without a drop there.
       event.dataTransfer.effectAllowed = item.dataset.pull ? "copyMove" : "copy";
       dragging = true;
+      tip.dataset.dragging = "";
       clearTimeout(hideTimer);
     });
     tip.addEventListener("dragend", () => {
       dragging = false;
+      delete tip.dataset.dragging;
       const anchor = tipAnchor;
       hideTip();
       // Counts that arrived during the drag show now.

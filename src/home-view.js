@@ -323,9 +323,10 @@ function homeView({
     "pull-draft": "text-zinc-500 dark:text-zinc-400/80",
   };
 
-  function RowState({ name }) {
+  function RowState({ name, tone }) {
+    const card = Object.hasOwn(ROW_TONES, name);
     return h("svg", {
-      className: `t3h-row-state ${ROW_TONES[name] || ""}`, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
+      className: `t3h-row-state${card ? ` ${ROW_TONES[name]}` : ""}`, "data-tone": card ? undefined : tone, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
       strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true,
     }, (rowIcons.states[name] || []).map(([tag, attributes], index) => h(tag, { key: index, ...attributes })));
   }
@@ -338,39 +339,26 @@ function homeView({
     return h("span", { className: "t3h-row-actor" }, picture, h("span", { className: "t3h-row-author" }, author));
   }
 
-  function TipRow({ item, now, linkTo, repository }) {
+  function TipItem({ item, now, linkTo, repository }) {
     const { row } = item;
-    return h(item.link ? "a" : "div", { className: "t3h-tip-item", "data-row": "", ...(item.link ? linkTo(item.link) : {}) },
-      h(RowState, { name: row.icon }),
+    const card = Object.hasOwn(ROW_TONES, row.icon);
+    const link = item.link || item.url;
+    return h(link ? "a" : "div", { className: "t3h-tip-item", ...(link ? linkTo(link) : {}) },
+      h(RowState, { name: row.icon, tone: row.tone }),
       h("span", { className: "t3h-row-body" },
         h("span", { className: "t3h-row-line" },
-          h("span", { className: "t3h-row-number" }, item.lead),
+          item.lead ? h("span", { className: "t3h-row-number" }, item.lead) : null,
           h("span", { className: "t3h-row-title", dir: "auto" }, item.text)),
         h("span", { className: "t3h-row-meta" },
-          row.author ? h(RowActor, { author: row.author, avatar: row.avatar }) : null,
-          h("svg", { className: "t3h-row-provider", viewBox: "0 0 16 16", role: "img", "aria-label": "GitHub" },
-            h("path", { d: rowIcons.github, fill: "currentColor", fillRule: "evenodd" })),
-          h("span", { className: "t3h-row-repo" }, repository),
+          !card && item.meta?.length ? h("span", { className: "t3h-row-detail", dir: "auto" }, item.meta.join(" · ")) : null,
+          card && row.author ? h(RowActor, { author: row.author, avatar: row.avatar }) : null,
+          card
+            ? h("svg", { className: "t3h-row-provider", viewBox: "0 0 16 16", role: "img", "aria-label": "GitHub" },
+              h("path", { d: rowIcons.github, fill: "currentColor", fillRule: "evenodd" }))
+            : null,
+          card ? h("span", { className: "t3h-row-repo" }, repository) : null,
           (item.badges || []).map((badge, index) => h(Badge, { key: index, badge })),
           item.time ? h("span", { className: "t3h-row-time" }, `${ago(now - item.time)} ago`) : null)));
-  }
-
-  function TipItem({ item, now, linkTo, repository }) {
-    if (item.row) return h(TipRow, { item, now, linkTo, repository });
-    const link = item.link || item.url;
-    const meta = [...(item.meta || []), item.time ? `${ago(now - item.time)} ago` : ""].filter(Boolean).join(" · ");
-    const badges = item.badges || [];
-    return h(link ? "a" : "div", {
-      className: "t3h-tip-item", ...(link ? linkTo(link) : {}),
-      "data-lead": item.lead ? "" : undefined, "data-inline": !item.lead && !meta && badges.length ? "" : undefined,
-    },
-    item.lead ? h("span", { className: "t3h-tip-lead", dir: "auto" }, item.lead) : null,
-    h("span", { className: "t3h-tip-text", dir: "auto" }, item.text),
-    meta || badges.length
-      ? h("div", { className: "t3h-tip-sub" },
-        meta ? h("span", { className: "t3h-tip-meta", dir: "auto" }, meta) : null,
-        badges.map((badge, index) => h(Badge, { key: index, badge })))
-      : null);
   }
 
   function TipSection({ section, now, linkTo, repository }) {
@@ -1314,7 +1302,7 @@ const HOME_CSS = `
   --t3h-tip-low: var(--muted-foreground, #71717a); --t3h-tip-muted: var(--muted-foreground, #71717a);
   --t3h-tip-success: var(--success, #16a34a); --t3h-tip-info: var(--info, #2563eb);
   position: fixed; inset: auto; z-index: 2147483647; box-sizing: border-box;
-  width: max-content; min-width: 240px; max-width: min(360px, calc(100vw - 16px)); max-height: calc(100vh - 16px);
+  width: 20rem; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px);
   margin: 0; padding: 0; overflow: hidden auto; scrollbar-width: thin;
   border: 1px solid var(--border, rgb(0 0 0 / .12)); border-radius: 10px;
   background: var(--popover, #fff); color: var(--popover-foreground, #18181b);
@@ -1328,23 +1316,15 @@ const HOME_CSS = `
 .t3h-tip[data-shown] { opacity: 1; transform: none; pointer-events: auto; }
 .t3h-tip-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 9px 12px 8px; border-bottom: 1px solid var(--border, rgb(0 0 0 / .12)); }
 .t3h-tip-title { font-size: 13px; font-weight: 600; }
-.t3h-tip :is(.t3h-tip-summary, .t3h-tip-lead, .t3h-tip-meta, .t3h-tip-more, .t3h-tip-note, .t3h-tip-section-title) { color: var(--muted-foreground, #71717a); }
+.t3h-tip :is(.t3h-tip-summary, .t3h-tip-more, .t3h-tip-note, .t3h-tip-section-title) { color: var(--muted-foreground, #71717a); }
 .t3h-tip-summary { font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .t3h-tip-section { display: grid; gap: 2px; padding: 7px 12px 8px; }
 .t3h-tip-section + .t3h-tip-section { border-top: 1px solid var(--border, rgb(0 0 0 / .12)); }
 .t3h-tip-section-title { font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
-.t3h-tip :is(.t3h-tip-chips, .t3h-tip-badges) { display: flex; flex-wrap: wrap; gap: 4px; }
-.t3h-tip-chips { margin: 2px 0 3px; }
-.t3h-tip-item { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; row-gap: 2px; margin: 0 -6px; padding: 3px 6px; border-radius: 6px; color: inherit; text-decoration: none; }
+.t3h-tip-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 3px; }
+.t3h-tip-item { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0 -8px; padding: 4px 8px; border-radius: 6px; color: inherit; text-decoration: none; }
 .t3h-tip a.t3h-tip-item { cursor: pointer; }
 .t3h-tip a.t3h-tip-item:is(:hover, :focus-visible) { background: color-mix(in srgb, currentColor 8%, transparent); outline: none; }
-.t3h-tip-lead { font-variant-numeric: tabular-nums; }
-.t3h-tip-text { grid-column: 2; font-weight: 500; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.t3h-tip-sub { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
-.t3h-tip-item:not([data-lead]) :is(.t3h-tip-text, .t3h-tip-sub) { grid-column: 1 / -1; }
-.t3h-tip-meta { font-size: 11px; overflow-wrap: anywhere; }
-.t3h-tip-item[data-inline] { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.t3h-tip-item[data-inline] .t3h-tip-sub { flex: none; }
 .t3h-tip-badge { --t3h-tone: var(--t3h-tip-muted); display: inline-flex; align-items: center; max-width: 100%; padding: 0 6px; border: 1px solid color-mix(in srgb, var(--t3h-tone) 35%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--t3h-tone) 14%, transparent); color: color-mix(in srgb, var(--t3h-tone) 75%, currentColor); font-size: 10.5px; font-weight: 600; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .t3h-tip-badge[data-tone="critical"] { --t3h-tone: var(--t3h-tip-critical); }
 .t3h-tip-badge[data-tone="high"] { --t3h-tone: var(--t3h-tip-high); }
@@ -1352,10 +1332,18 @@ const HOME_CSS = `
 .t3h-tip-badge[data-tone="low"] { --t3h-tone: var(--t3h-tip-low); }
 .t3h-tip-badge[data-tone="success"] { --t3h-tone: var(--t3h-tip-success); }
 .t3h-tip-badge[data-tone="info"] { --t3h-tone: var(--t3h-tip-info); }
-.t3h-tip:has(.t3h-tip-item[data-row]) { width: 20rem; }
-.t3h-tip-item[data-row] { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0 -8px; padding: 4px 8px; }
-.t3h-tip-item[data-row] .t3h-tip-badge { display: inline-block; min-width: 1.5rem; }
+.t3h-tip-item .t3h-tip-badge { display: inline-block; min-width: 1.5rem; }
+.t3h-row-detail ~ .t3h-tip-badge { flex: none; }
 .t3h-row-state { flex: none; width: 1rem; height: 1rem; }
+.t3h-row-state[data-tone="high"] { color: var(--t3h-tip-high); }
+.t3h-row-state[data-tone="medium"] { color: var(--t3h-tip-medium); }
+.t3h-row-state[data-tone="info"] { color: var(--t3h-tip-info); }
+.t3h-row-state[data-tone="success"] { color: var(--color-emerald-600, #059669); }
+.t3h-row-state[data-tone="critical"] { color: var(--color-red-600, #dc2626); }
+.t3h-row-state:is([data-tone="low"], [data-tone="muted"]) { color: var(--color-zinc-500, #71717a); }
+.dark .t3h-row-state[data-tone="success"] { color: color-mix(in srgb, var(--color-emerald-300, #6ee7b7) 90%, transparent); }
+.dark .t3h-row-state[data-tone="critical"] { color: color-mix(in srgb, var(--color-red-300, #fca5a5) 90%, transparent); }
+.dark .t3h-row-state:is([data-tone="low"], [data-tone="muted"]) { color: color-mix(in srgb, var(--color-zinc-400, #a1a1aa) 80%, transparent); }
 .t3h-row-body { flex: 1; min-width: 0; }
 .t3h-row-line, .t3h-row-meta { display: flex; align-items: center; gap: .375rem; min-width: 0; }
 .t3h-row-line { align-items: baseline; }
@@ -1366,6 +1354,7 @@ const HOME_CSS = `
 .t3h-row-avatar { flex: none; align-self: center; width: 1rem; height: 1rem; border-radius: 999px; background: var(--muted, transparent); object-fit: cover; }
 .t3h-row-initial { display: flex; align-items: center; justify-content: center; color: var(--muted-foreground, #71717a); font-size: .625rem; font-weight: 500; line-height: 1; }
 .t3h-row-author { color: var(--foreground, currentColor); font-weight: 500; }
+.t3h-row-detail { min-width: 0; overflow-wrap: anywhere; }
 .t3h-row-author, .t3h-row-repo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .t3h-row-provider { flex: none; width: .75rem; height: .75rem; }
 .t3h-row-time { flex: none; margin-inline-start: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }

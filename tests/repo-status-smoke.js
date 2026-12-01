@@ -403,7 +403,7 @@ const TIP_STATE = `JSON.stringify((() => {
   if (!tip) return null;
   const box = tip.getBoundingClientRect();
   const anchor = row.getBoundingClientRect();
-  const item = tip.querySelector(".t3-rtl-tip-item[data-row]");
+  const item = tip.querySelector(".t3-rtl-tip-item");
   const text = item.querySelector(".t3-rtl-row-title");
   const state = item.querySelector(".t3-rtl-row-state");
   const stateBox = state.getBoundingClientRect();
@@ -827,8 +827,6 @@ async function checkIssueInApp(sessionId) {
   await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2 }, sessionId);
 }
 
-// An item dragged from the tooltip into the composer quotes it as plain
-// text, and the focus and the tooltip end as after a click.
 async function checkDrag(sessionId) {
   await evaluate(sessionId, `(() => {
     const field = document.createElement("textarea");
@@ -855,8 +853,8 @@ async function checkDrag(sessionId) {
     for (const [kind, selector, quote, reference] of [
       ["issues", ".t3-rtl-repo-status-tip a.t3-rtl-tip-item", "#7 תיקון כיוון בטבלאות https://github.com/o/r/issues/7"],
       ["pulls", ".t3-rtl-repo-status-tip a.t3-rtl-tip-item", "#12 Fix the table direction https://github.com/o/r/pull/12", pullReference],
-      // A branch without a page on GitHub is quoted by its name.
       ["branches-local", ".t3-rtl-repo-status-tip .t3-rtl-tip-item:not(a)", "spike"],
+      ["security", ".t3-rtl-repo-status-tip a.t3-rtl-tip-item", "Rule 0 https://github.com/o/r/security/code-scanning/1"],
     ]) {
       await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2 }, sessionId);
       await waitFor(sessionId, TIP_HIDDEN, "the tooltip to close before a drag");
@@ -889,7 +887,6 @@ async function checkDrag(sessionId) {
       if (JSON.stringify(types) !== JSON.stringify(expectedTypes) || data.items[0].data !== quote || (reference && data.items[1].data !== reference)) {
         throw new Error(`Unexpected drag data: ${JSON.stringify(data)}`);
       }
-      // The tooltip stays open while the pointer is outside it.
       await wait(400);
       if (!(await evaluate(sessionId, TIP_SHOWN))) throw new Error("The tooltip closed during a drag");
       await evaluate(sessionId, `(() => { const field = document.getElementById("composer"); field.value = ""; field.setSelectionRange(0, 0); return 1; })()`);
@@ -1133,7 +1130,7 @@ async function checkNewerCounts(sessionId) {
     rows: [{ group: "branches", kind: "branches-remote", label: "Remote", count: ${JSON.stringify(count)}, detail: {
       title: "Remote branches",
       summary: ${JSON.stringify(count)} + " on GitHub",
-      sections: [{ items: [{ text: "feature/x", link: "tree/feature/x" }], more: 0 }],
+      sections: [{ items: [{ text: "feature/x", link: "tree/feature/x", row: { icon: "branches-local", tone: "success" } }], more: 0 }],
     } }],
   })`;
   await waitFor(sessionId, `!!document.querySelector('[data-t3-rtl-repo-status] [data-kind="branches-remote"]')`, "the Remote row");

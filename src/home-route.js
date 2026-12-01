@@ -14,7 +14,7 @@
 const { homeView, HOME_CSS } = require("./home-view");
 const { GITHUB_MARK, ICONS } = require("./repo-status");
 
-const ROW_ICONS = { github: GITHUB_MARK, states: { "issue-open": ICONS["issue-open"], "pull-open": ICONS["pull-open"], "pull-draft": ICONS["pull-draft"] } };
+const ROW_ICONS = { github: GITHUB_MARK, states: { "issue-open": ICONS["issue-open"], "pull-open": ICONS["pull-open"], "pull-draft": ICONS["pull-draft"], security: ICONS.security, deployment: ICONS.deployment } };
 
 const ID = "[\\w$]+";
 const ROUTE_URL_PATTERN = "t3code://app/assets/_chat.index-*.js";
