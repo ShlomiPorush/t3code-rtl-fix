@@ -853,7 +853,6 @@ async function checkDrag(sessionId) {
     for (const [kind, selector, quote, reference] of [
       ["issues", ".t3-rtl-repo-status-tip a.t3-rtl-tip-item", "#7 תיקון כיוון בטבלאות https://github.com/o/r/issues/7"],
       ["pulls", ".t3-rtl-repo-status-tip a.t3-rtl-tip-item", "#12 Fix the table direction https://github.com/o/r/pull/12", pullReference],
-      // A branch without a page on GitHub is quoted by its name.
       ["branches-local", ".t3-rtl-repo-status-tip .t3-rtl-tip-item:not(a)", "spike"],
       ["security", ".t3-rtl-repo-status-tip a.t3-rtl-tip-item", "Rule 0 https://github.com/o/r/security/code-scanning/1"],
     ]) {

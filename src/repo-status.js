@@ -1648,8 +1648,10 @@ const PAGE_CSS = `
 }
 .${TIP_CLASS} .t3-rtl-tip-item .t3-rtl-tip-badge {
   display: inline-block;
-  flex: none;
   min-width: 1.5rem;
+}
+.${TIP_CLASS} .t3-rtl-row-detail ~ .t3-rtl-tip-badge {
+  flex: none;
 }
 .${TIP_CLASS} .t3-rtl-row-initial {
   display: flex;

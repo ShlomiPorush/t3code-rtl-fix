@@ -1332,7 +1332,8 @@ const HOME_CSS = `
 .t3h-tip-badge[data-tone="low"] { --t3h-tone: var(--t3h-tip-low); }
 .t3h-tip-badge[data-tone="success"] { --t3h-tone: var(--t3h-tip-success); }
 .t3h-tip-badge[data-tone="info"] { --t3h-tone: var(--t3h-tip-info); }
-.t3h-tip-item .t3h-tip-badge { display: inline-block; flex: none; min-width: 1.5rem; }
+.t3h-tip-item .t3h-tip-badge { display: inline-block; min-width: 1.5rem; }
+.t3h-row-detail ~ .t3h-tip-badge { flex: none; }
 .t3h-row-state { flex: none; width: 1rem; height: 1rem; }
 .t3h-row-state[data-tone="high"] { color: var(--t3h-tip-high); }
 .t3h-row-state[data-tone="medium"] { color: var(--t3h-tip-medium); }
