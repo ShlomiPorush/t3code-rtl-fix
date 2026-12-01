@@ -43,9 +43,17 @@ const fixture = `<!doctype html><html><head><title>fixture</title><style>
       if (location.pathname.startsWith("/settings/labs")) {
         app.innerHTML = '<div data-settings-page-scroll><div id="content"><section id="t3-own">Linked environments</section></div></div>';
       } else {
-        app.innerHTML = '<aside><div data-slot="sidebar-footer" style="display:flex;flex-direction:column"><div id="notice">Codex update <button id="notice-button">Update</button></div><ul class="row" data-slot="sidebar-menu"><li><button id="b1">s</button></li><li><button id="b2">p</button></li><li><button id="b3">c</button></li><li id="refresh-item" style="margin-left:auto"><button id="refresh">r</button></li></ul></div></aside>';
+        app.innerHTML = '<span data-thread-panel-toggle><button id="details-toggle" data-slot="toggle" aria-pressed="' + thread().details + '">d</button></span><button id="panel-toggle">p</button>' + (thread().panel ? '<div data-right-panel-surface-content></div>' : '') + '<aside><div data-slot="sidebar-footer" style="display:flex;flex-direction:column"><div id="notice">Codex update <button id="notice-button">Update</button></div><ul class="row" data-slot="sidebar-menu"><li><button id="b1">s</button></li><li><button id="b2">p</button></li><li><button id="b3">c</button></li><li id="refresh-item" style="margin-left:auto"><button id="refresh">r</button></li></ul></div></aside>';
       }
     };
+    const threads = {};
+    const thread = () => (threads[location.pathname] ||= { details: true, panel: false });
+    app.addEventListener("click", (event) => {
+      if (event.target.id === "details-toggle") thread().details = !thread().details;
+      else if (event.target.id === "panel-toggle") thread().panel = !thread().panel;
+      else return;
+      draw();
+    });
     window.go = (to) => { history.pushState(null, "", to); draw(); };
     draw();
   </script>
@@ -437,6 +445,7 @@ async function run() {
   await waitFor(sessionId, `document.querySelector(${JSON.stringify(usageSwitch)}).getAttribute("aria-checked") === "true"`, "the switch to turn on");
 
   for (const [name, key] of [
+    ["Hide thread details while the side panel is open", "hideThreadDetailsWithPanel"],
     ["Home page", "homePage"],
     ["Working section in the boring sidebar", "boringWorkingShelf"],
     ["Done section in the boring sidebar", "boringDoneShelf"],
@@ -453,6 +462,70 @@ async function run() {
       if (disk()[key] !== on) throw new Error(`The ${name} switch was not saved as ${on}: ${JSON.stringify(disk())}`);
     }
   }
+
+  const DETAILS_OPEN = `document.querySelector("#details-toggle").getAttribute("aria-pressed") === "true"`;
+  const PANEL_OPEN = `!!document.querySelector("[data-right-panel-surface-content]")`;
+  const togglePanel = async (open) => {
+    await clickOn(sessionId, "#panel-toggle");
+    await waitFor(sessionId, open ? PANEL_OPEN : `!${PANEL_OPEN}`, "the panel to " + (open ? "open" : "close"));
+    await wait(300);
+  };
+  const expectDetails = async (open, problem) => {
+    if (await evaluate(sessionId, DETAILS_OPEN) !== open) throw new Error(problem);
+  };
+  await evaluate(sessionId, `(go("/env/thread"), 1)`);
+  await togglePanel(true);
+  await expectDetails(true, "The details closed while the switch was off");
+  await togglePanel(false);
+  const hideSwitch = `[data-t3-extras-settings] [role=switch][aria-label="Hide thread details while the side panel is open"]`;
+  const flipHideSwitch = async (on) => {
+    await evaluate(sessionId, `(go("/settings/labs"), 1)`);
+    await waitFor(sessionId, `!!document.querySelector(${JSON.stringify(hideSwitch)})`, "the section again");
+    await clickOn(sessionId, hideSwitch);
+    await waitFor(sessionId, `document.querySelector(${JSON.stringify(hideSwitch)}).getAttribute("aria-checked") === "${on}"`, "the hide switch to turn " + (on ? "on" : "off"));
+    await Promise.all(handled);
+    await evaluate(sessionId, `(go("/env/thread"), 1)`);
+    await wait(300);
+  };
+  await flipHideSwitch(true);
+  await togglePanel(true);
+  await expectDetails(false, "The details stayed open when the panel opened");
+  await togglePanel(false);
+  await expectDetails(true, "The details did not come back when the panel closed");
+  await togglePanel(true);
+  await expectDetails(false, "The details stayed open when the panel opened again");
+  await clickOn(sessionId, "#details-toggle");
+  await wait(300);
+  await expectDetails(true, "Details opened by hand while the panel is open closed again");
+  await clickOn(sessionId, "#details-toggle");
+  await togglePanel(false);
+  await expectDetails(false, "Details closed by hand came back when the panel closed");
+  await clickOn(sessionId, "#details-toggle");
+  await togglePanel(true);
+  await expectDetails(false, "The details stayed open before switching threads");
+  await evaluate(sessionId, `(go("/env/other"), 1)`);
+  await wait(300);
+  await clickOn(sessionId, "#details-toggle");
+  await wait(300);
+  await expectDetails(false, "The other thread's details did not close by hand");
+  await evaluate(sessionId, `(go("/env/thread"), 1)`);
+  await wait(300);
+  await togglePanel(false);
+  await expectDetails(true, "The details did not come back in their own thread");
+  await evaluate(sessionId, `(go("/env/other"), 1)`);
+  await wait(300);
+  await expectDetails(false, "Closing the panel in one thread opened the details of another");
+  await clickOn(sessionId, "#details-toggle");
+  await evaluate(sessionId, `(go("/env/thread"), 1)`);
+  await wait(300);
+  await flipHideSwitch(false);
+  await togglePanel(true);
+  await flipHideSwitch(true);
+  await expectDetails(true, "A panel that was already open when the page first looked closed the details");
+  await togglePanel(false);
+  await flipHideSwitch(false);
+  await evaluate(sessionId, `(go("/settings/labs"), 1)`);
+  await waitFor(sessionId, "!!document.querySelector('[data-t3-extras-settings] .t3x-trigger')", "the section again");
 
   // The account list: open it, move down, and hide the second account.
   await clickOn(sessionId, "[data-t3-extras-settings] .t3x-trigger");

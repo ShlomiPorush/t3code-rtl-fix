@@ -17,13 +17,14 @@ const DEFAULTS = Object.freeze({
   usageLimits: true,
   usageHiddenAccounts: Object.freeze([]),
   chatWidth: null,
+  hideThreadDetailsWithPanel: false,
   boringWorkingShelf: false,
   boringDoneShelf: false,
   boringPlainPinned: false,
   homePage: false,
   hiddenProjects: Object.freeze([]),
 });
-const BOOLEAN_KEYS = new Set(["rtlLayout", "repoStatus", "usageLimits", "boringWorkingShelf", "boringDoneShelf", "boringPlainPinned", "homePage"]);
+const BOOLEAN_KEYS = new Set(["rtlLayout", "repoStatus", "usageLimits", "hideThreadDetailsWithPanel", "boringWorkingShelf", "boringDoneShelf", "boringPlainPinned", "homePage"]);
 
 // T3 Code reads its home from T3CODE_HOME, trimmed, with a leading ~ expanded
 // and a relative path taken from the home folder. Empty means ~/.t3.
@@ -63,6 +64,8 @@ function pick(raw) {
     usageLimits: typeof source.usageLimits === "boolean" ? source.usageLimits : DEFAULTS.usageLimits,
     usageHiddenAccounts: hidden,
     chatWidth: isChatWidth(source.chatWidth) ? source.chatWidth : DEFAULTS.chatWidth,
+    hideThreadDetailsWithPanel:
+      typeof source.hideThreadDetailsWithPanel === "boolean" ? source.hideThreadDetailsWithPanel : DEFAULTS.hideThreadDetailsWithPanel,
     boringWorkingShelf:
       typeof source.boringWorkingShelf === "boolean" ? source.boringWorkingShelf : DEFAULTS.boringWorkingShelf,
     boringDoneShelf: typeof source.boringDoneShelf === "boolean" ? source.boringDoneShelf : DEFAULTS.boringDoneShelf,

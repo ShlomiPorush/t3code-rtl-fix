@@ -113,6 +113,7 @@ function createExtrasService({
       usageLimits: settings.usageLimits,
       usageHiddenAccounts: settings.usageHiddenAccounts,
       chatWidth: settings.chatWidth,
+      hideThreadDetailsWithPanel: settings.hideThreadDetailsWithPanel,
       boringWorkingShelf: settings.boringWorkingShelf,
       boringDoneShelf: settings.boringDoneShelf,
       boringPlainPinned: settings.boringPlainPinned,
