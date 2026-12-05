@@ -468,6 +468,15 @@ async function run(port) {
   await wait(300);
   const relinked = await evaluate(`document.querySelectorAll("[data-t3-rtl-mirror]").length`);
   check(relinked === 1, `A link that stopped being a stylesheet kept its copy: ${relinked} copies`);
+
+  await evaluate(`document.documentElement.dir = "ltr"`);
+  await wait(100);
+  const kept = await evaluate(`document.documentElement.getAttribute("dir")`);
+  check(kept === "rtl", `The root lost its direction when the page wrote its language's direction, as T3 Code 0.1.14 does: ${kept}`);
+  await evaluate("globalThis.__t3RtlLayout.set(false)");
+  await wait(300);
+  const given = await evaluate(`document.documentElement.getAttribute("dir")`);
+  check(given === "ltr", `Off did not give the page back the direction it wrote: ${given}`);
 }
 
 server.listen(0, "127.0.0.1", () => {

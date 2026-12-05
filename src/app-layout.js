@@ -875,6 +875,12 @@ function buildLayoutSource({ enabled }) {
         attributes: true,
         attributeFilter: ["href", "media", "rel", "placeholder"],
       });
+      state.directionGuard = new MutationObserver(() => {
+        if (!state.applied || root.getAttribute("dir") === "rtl") return;
+        state.originalDir = root.getAttribute("dir");
+        root.setAttribute("dir", "rtl");
+      });
+      state.directionGuard.observe(root, { attributes: true, attributeFilter: ["dir"] });
       // A stylesheet link is mirrored once its sheet has loaded.
       listen(document, "load", (event) => {
         if (isStylesheetOwner(event.target)) void mirrorOwner(event.target);
@@ -1035,6 +1041,7 @@ function buildLayoutSource({ enabled }) {
       dispose() {
         state.disposed = true;
         if (state.observer) state.observer.disconnect();
+        if (state.directionGuard) state.directionGuard.disconnect();
         if (state.headWaiter) state.headWaiter.disconnect();
         if (state.frame) cancelAnimationFrame(state.frame);
         for (const remove of state.listeners) remove();

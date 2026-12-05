@@ -13,6 +13,7 @@ const parts = {
   numberClass: "font-mono",
   Actor: "Actor",
   cn: (...names) => names.filter(Boolean).join(" "),
+  provider: (kind) => (kind === "github" ? { Icon: "GitHubIcon", providerName: "GitHub" } : { Icon: "Generic", providerName: kind }),
 };
 const LINE_CLASS = "group/pr-row flex px-2 hover:bg-accent/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
 
@@ -32,7 +33,7 @@ const LINK = {
 
 const propsFor = (overrides = {}) => ({
   link: LINK,
-  t3code: () => ({ fallbackIcon: "PullRequestIcon", tracker: { Icon: "GitHubIcon", providerName: "GitHub" } }),
+  t3code: () => ({ fallbackIcon: "PullRequestIcon", kind: "github" }),
   number: LINK.number,
   url: LINK.url,
   title: LINK.snapshot.title,
@@ -100,13 +101,13 @@ test("lists whose rows do not open, such as a thread's hover card, keep T3 Code'
   assert.equal(render(propsFor({ presentation: null, t3code: () => ({ fallbackIcon: undefined }) }), "k"), undefined);
 });
 
-const IMPORTS = 'import{o as Uc,t as Gc,n as Hc}from"./PullRequestListRow-a.js";import{E as Fp}from"./pullRequests-a.js";import{t as ur}from"./utils-a.js";';
+const IMPORTS = 'import{o as Uc,t as Gc,n as Hc}from"./PullRequestListRow-a.js";import{E as Fp}from"./pullRequests-a.js";import{t as ur}from"./utils-a.js";import{i as ov}from"./issuePresentation-a.js";';
 const IMPORTED =
-  "var $={jsx:(t,p,k)=>({t,p,k}),jsxs:(t,p,k)=>({t,p,k}),Fragment:`f`};function Uc(){}function Fp(){}var Gc=`group/pr-row`,Hc=`font-mono`;function ur(...c){return c.filter(Boolean).join(` `)}";
+  "var $={jsx:(t,p,k)=>({t,p,k}),jsxs:(t,p,k)=>({t,p,k}),Fragment:`f`};function Uc(){}function Fp(){}var Gc=`group/pr-row`,Hc=`font-mono`;function ur(...c){return c.filter(Boolean).join(` `)}function ov(k){return k===`github`?{Icon:`GitHubIcon`,providerName:`GitHub`}:{Icon:`Generic`,providerName:k}}";
 const runMain = (source) => new Function(IMPORTED + source.slice(IMPORTS.length, source.indexOf("export{")))();
 const MAIN = [
   IMPORTS,
-  "function AV(n,l,v,S,O,k){let T=(0,$.jsx)(`span`,{className:Hc,children:n.displayKey});",
+  "function AV(n,l,v,S,O,k){let u;(u=ov(n.tracker));let T=(0,$.jsx)(`span`,{className:Hc,children:n.displayKey});",
   "let E=l?.author?(0,$.jsx)(Fp,{actor:l.author,tooltip:!1}):null;let A=(0,$.jsx)(Uc,{number:T,title:v,status:S,meta:O,updatedAt:k});",
   "return(0,$.jsx)(`a`,{className:ur(Gc,`px-2 hover:bg-accent/60 focus-visible:outline-2`),children:A})}",
   "export{AV as a};",
@@ -142,12 +143,38 @@ test("the main script is left as it is when a part is missing", () => {
   }
 });
 
+const MAIN_0_1_14 = [
+  'import{t as ur}from"./utils-a.js";import{E as Fp}from"./pullRequests-a.js";import{i as ov}from"./issuePresentation-a.js";',
+  "var $={jsx:(t,p,k)=>({t,p,k}),jsxs:(t,p,k)=>({t,p,k}),Fragment:`f`};function Uc(){}" +
+    "var Gc=`group/pr-row`,Jc=`px-3`,Hc=`font-mono`;function AV(n,l,v,S,O,k){let u;(u=ov(n.tracker));let T=(0,$.jsx)(`span`,{className:Hc,children:n.displayKey});",
+  "let E=l?.author?(0,$.jsx)(Fp,{actor:l.author,tooltip:!1}):null;let A=(0,$.jsx)(Uc,{number:T,title:v,status:S,meta:O,updatedAt:k});",
+  "return(0,$.jsx)(`a`,{className:ur(Gc,`px-2 hover:bg-accent/60 focus-visible:outline-2`),children:A})}",
+  "export{AV as a};",
+].join("\n");
+
+test("issue row parts that T3 Code 0.1.14 declares at the top of the main script are used as they are", () => {
+  const result = patchMainRows(MAIN_0_1_14);
+  assert.equal(result.applied, true, result.problem);
+  const IMPORTED_0_1_14 = "function Fp(){}function ur(...c){return c.filter(Boolean).join(` `)}function ov(k){return{Icon:`GitHubIcon`,providerName:`GitHub`}}";
+  delete globalThis[ROW_GLOBAL];
+  new Function(IMPORTED_0_1_14 + result.source.slice(result.source.indexOf("var $="), result.source.indexOf("export{")))();
+  try {
+    const line = globalThis[ROW_GLOBAL](propsFor(), "k").p.children;
+    const [, row] = line.p.children;
+    assert.equal(row.p.number.p.className, "font-mono");
+    assert.equal(row.p.meta.p.children[1].t, "GitHubIcon");
+    assert.ok(line.p.className.startsWith("group/pr-row px-2 "));
+  } finally {
+    delete globalThis[ROW_GLOBAL];
+  }
+});
+
 test("a part that T3 Code keeps inside the issue row leaves the main script as it is", () => {
   const local = MAIN.replace(",n as Hc}", "}").replace("function AV(n,l,v,S,O,k){", "function AV(n,l,v,S,O,k){let Hc=`font-mono`;");
   const refused = patchMainRows(local);
   assert.equal(refused.applied, false);
   assert.equal(refused.source, local);
-  assert.match(refused.problem, /numberClass is not imported by the module/);
+  assert.match(refused.problem, /numberClass is not a name of the module/);
 });
 
 test("a row whose T3 Code parts cannot be read keeps T3 Code's own line", () => {
@@ -166,8 +193,6 @@ test("a row whose T3 Code parts cannot be read keeps T3 Code's own line", () => 
 
 const CARD = [
   "var b={findByChangeRequestUrl:(u)=>u.includes(`github`)?{kind:`github`}:null,get:()=>({kind:`git`}),find:(k)=>k===`github`?{}:void 0},ir={},le=`Generic`,K={pullRequest:`PullRequestIcon`};",
-  "function Tt(e){return{Icon:`GitHubIcon`,providerName:`GitHub`}}",
-  "function ar(e){return b.find(e)===void 0?ir[e]??{providerName:e,Icon:le}:Tt(e)}",
   "function Zt(e){return((e===void 0?null:b.findByChangeRequestUrl(e))??b.get(void 0)).changeRequest}",
   "function dn(e){let{presentation:a}=e,u=a?.Icon??K.pullRequest,d=1;return u}",
   "function un(n,r,dn,Y){return n.map(e=>{let t=e.link.snapshot,p=t===null?null:{Icon:`i`};",
@@ -185,10 +210,10 @@ test("the card uses the pull request row while the main script provides it, and 
   assert.equal(native.native, "dn");
   assert.equal(native.key, "github.com#44191");
   assert.equal(native.props.link, LINK);
-  assert.deepEqual(native.props.t3code(), { fallbackIcon: "PullRequestIcon", tracker: { Icon: "GitHubIcon", providerName: "GitHub" } });
+  assert.deepEqual(native.props.t3code(), { fallbackIcon: "PullRequestIcon", kind: "github" });
   assert.equal(native.props.title, LINK.snapshot.title);
   const elsewhere = un([{ link: { ...LINK, url: "https://code.example.com/x/y/pulls/1" }, depth: 0 }], "open", "dn", Y)[0];
-  assert.deepEqual(elsewhere.props.t3code().tracker, { providerName: "git", Icon: "Generic" });
+  assert.equal(elsewhere.props.t3code().kind, "git");
   globalThis[ROW_GLOBAL] = (props, key) => ({ ours: props.link.number, key });
   try {
     assert.deepEqual(un(entries, "open", "dn", Y), [{ ours: 44191, key: "github.com#44191" }]);
