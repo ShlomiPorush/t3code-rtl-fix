@@ -43,12 +43,10 @@ function functionAt(source, index) {
 }
 
 function names(source) {
-  // The component that forwards to a new thread.
   const path = single(source, new RegExp(`(${ID})\\.state\\.location\\.pathname===\`/\``), "start path");
   const forward = functionAt(source, path.index);
   const component = /^function ([\w$]+)\(\)\{/.exec(forward)?.[1];
   if (!component) throw new Error("forward: not a component");
-  // The hook that a variable of the component comes from.
   const hook = (variable, label) => single(forward, new RegExp(`[,; ]${escapeId(variable)}=(${ID})\\(\\)`), label)[1];
   const sorted = single(forward, new RegExp(`=${ID}\\((${ID})\\.filter\\(${ID}\\),(${ID}),\`updated_at\`\\)\\[0\\]`), "projects");
   const opened = single(forward, new RegExp(`(${ID})\\((${ID}),\\{replace:!0\\}\\)\\.then\\(`), "new thread");
@@ -56,7 +54,6 @@ function names(source) {
   const empty = single(forward, new RegExp(`=(${ID})\\?\\(0,(${ID})\\.jsx\\)\\(${ID},\\{\\}\\):null`), "no projects");
   const react = single(forward, new RegExp(`\\(0,(${ID})\\.useEffectEvent\\)`), "react")[1];
 
-  // The frame and the header of the page that this route shows on a failure.
   const framed = single(
     source,
     new RegExp(`\\(0,${escapeId(empty[2])}\\.jsxs\\)\\((${ID}),\\{\\.\\.\\.${ID},role:\`main\`,className:\`([^\`]*)\``),
