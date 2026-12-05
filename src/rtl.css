@@ -359,3 +359,11 @@ div.pointer-events-none.leading-relaxed.text-placeholder > .ml-2 {
   + [data-testid="sidebar-pinned-header"]:has(+ [data-thread-item] [data-sidebar-parent="shelf:pinned"]) {
   margin-top: 0.5rem;
 }
+
+:root[data-t3-rtl-app="on"] [data-sidebar-row] > .contents:has(> :is([class~="group/unpin"], svg.lucide-pin)) > span[class~="grow-[100]"] {
+  flex: 0 1 auto;
+}
+
+:root[data-t3-rtl-app="on"] [data-sidebar-row] > .contents > :is([class~="group/unpin"], svg.lucide-pin) {
+  margin-inline-end: auto;
+}
