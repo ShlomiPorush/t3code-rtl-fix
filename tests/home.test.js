@@ -38,11 +38,12 @@ test("the route shows Home in place of the component that forwards to a draft, w
   assert.ok(source.includes("(i=(0,W.jsx)(t3RtlHome$,{native:te}),e[1]=i)"));
   const forward = ROUTE.slice(ROUTE.indexOf("function te("), ROUTE.indexOf("function ae("));
   assert.ok(source.includes(forward));
-  assert.ok(source.includes('import*as t3RtlHomeMain$ from"./main-Dfw4_UIy.js";'));
+  assert.ok(source.includes('import*as t3RtlHomeModule0$ from"./main-Dfw4_UIy.js";import*as t3RtlHomeModule1$ from"./rolldown-runtime-A.js";'));
+  assert.ok(source.includes('t3RtlHomeModule14$],frameClass:"h-dvh min-h-0",'));
   assert.ok(
     source.includes(
       "({React:H,useProjects:y,useThreads:g,useBootstrapped:_,useNewThread:L,useRouter:m,useEnvironments:S," +
-        'projectReference:o,Frame:E,focusProps:w,Header:B,electron:c,main:t3RtlHomeMain$,frameClass:"h-dvh min-h-0",',
+        'projectReference:o,Frame:E,focusProps:w,Header:B,electron:c,modules:[t3RtlHomeModule0$,t3RtlHomeModule1$,',
     ),
   );
   assert.ok(source.endsWith("export{ee as component};\n//# sourceMappingURL=_chat.index-X.js.map"));
@@ -694,7 +695,7 @@ test("a list of many repositories fits, and other messages keep their small limi
   assert.equal(asked.length, 1);
 });
 
-function renderHome({ projects = [], threads = [], bootstrapped = true, connected = ["local"], search = {}, github = null, workflows = null, fail = false, opened = [], refs = [], main = {}, hiddenProjects = [] } = {}) {
+function renderHome({ projects = [], threads = [], bootstrapped = true, connected = ["local"], search = {}, github = null, workflows = null, fail = false, opened = [], refs = [], main = {}, others = [], hiddenProjects = [] } = {}) {
   const calls = [];
   let nextRef = 0;
   const listeners = {};
@@ -728,7 +729,7 @@ function renderHome({ projects = [], threads = [], bootstrapped = true, connecte
     useRouter: () => ({ state: { location: { search } }, navigate: (to) => calls.push(["go", to]) }),
     useEnvironments: () => ({ environments: connected.map((environmentId) => ({ environmentId, connection: { phase: "connected" } })) }),
     projectReference: (environmentId, projectId) => ({ environmentId, projectId }),
-    Frame: ({ children }) => children, focusProps: () => ({}), Header: ({ children }) => children, electron: true, main, frameClass: "", css: "",
+    Frame: ({ children }) => children, focusProps: () => ({}), Header: ({ children }) => children, electron: true, modules: [main, ...others], frameClass: "", css: "",
     hiddenProjects,
   });
   if (github) listeners["t3-rtl-home:facts"]({ detail: JSON.stringify(github) });
@@ -950,6 +951,25 @@ test("a count with a list opens it on hover, and the others keep their plain too
   assert.deepEqual([issues.props["aria-haspopup"], issues.props.title, typeof issues.props.onPointerEnter], ["dialog", undefined, "function"]);
   assert.deepEqual([pulls.props["aria-haspopup"], pulls.props.title], [undefined, "0 pull requests"]);
   assert.equal(page.having("t3h-tip")[0], "", "the popover is closed until a count is hovered");
+});
+
+test("a part of T3 Code that is not in its main script is taken from the route's other scripts, and the main script wins", () => {
+  const drawn = [];
+  const icon = (name) => function ProjectIcon({ project }) {
+    "projectIcon?.kind===`monogram` projectIcon?.kind===`emoji`";
+    drawn.push([name, project.id]);
+    return null;
+  };
+  const projects = [project("app", "o/app")];
+  const threads = [thread()];
+  const later = { ProjectIcon: icon("later") };
+  renderHome({ projects, threads, others: [{}, later, { again: later.ProjectIcon }] });
+  assert.ok(drawn.length > 0 && drawn.every(([name]) => name === "later"), JSON.stringify(drawn));
+  drawn.length = 0;
+  renderHome({ projects, threads, main: { ProjectIcon: icon("main") }, others: [later] });
+  assert.ok(drawn.length > 0 && drawn.every(([name]) => name === "main"), JSON.stringify(drawn));
+  const page = renderHome({ projects, threads, others: [{ a: icon("a"), b: icon("b") }] });
+  assert.ok(page.having("t3h-letters").length > 0, "two candidates in one script are not guessed between");
 });
 
 test("until T3 Code's side panel is found, a pull request goes to T3 Code's own link handler, and a modified click to GitHub", () => {

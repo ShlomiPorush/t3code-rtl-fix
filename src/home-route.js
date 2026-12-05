@@ -72,6 +72,7 @@ function names(source) {
     component,
     jsx: empty[2],
     mainScript: single(source, /from"\.\/(main-[\w$-]+\.js)"/, "main script")[1],
+    scripts: [...new Set([...source.matchAll(/from"\.\/([\w$.-]+\.js)"/g)].map((match) => match[1]))],
     frameClass: framed[2],
     module: {
       React: react,
@@ -97,9 +98,10 @@ function patchHomeRoute(source, hiddenProjects = []) {
     if (foreign) throw new Error(`${foreign} is not a name of the module`);
     const exported = single(source, /export\{[^}]*\};?\s*(?:\/\/[^\n]*\s*)?$/, "export");
     const given = Object.entries(found.module).map(([key, name]) => `${key}:${name}`).join(",");
+    const scripts = [found.mainScript, ...found.scripts.filter((script) => script !== found.mainScript)];
     const added =
-      `import*as t3RtlHomeMain$ from"./${found.mainScript}";` +
-      `const t3RtlHome$=(${homeView.toString()})({${given},main:t3RtlHomeMain$,` +
+      scripts.map((script, index) => `import*as t3RtlHomeModule${index}$ from"./${script}";`).join("") +
+      `const t3RtlHome$=(${homeView.toString()})({${given},modules:[${scripts.map((_, index) => `t3RtlHomeModule${index}$`).join(",")}],` +
       `frameClass:${JSON.stringify(found.frameClass)},css:${JSON.stringify(HOME_CSS)},rowIcons:${JSON.stringify(ROW_ICONS)},` +
       `hiddenProjects:${JSON.stringify(hiddenProjects)}});`;
     const { route } = found;
