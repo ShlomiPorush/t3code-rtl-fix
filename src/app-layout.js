@@ -875,7 +875,12 @@ function buildLayoutSource({ enabled }) {
         attributes: true,
         attributeFilter: ["href", "media", "rel", "placeholder"],
       });
-      // A stylesheet link is mirrored once its sheet has loaded.
+      state.directionGuard = new MutationObserver(() => {
+        if (!state.applied || root.getAttribute("dir") === "rtl") return;
+        state.originalDir = root.getAttribute("dir");
+        root.setAttribute("dir", "rtl");
+      });
+      state.directionGuard.observe(root, { attributes: true, attributeFilter: ["dir"] });
       listen(document, "load", (event) => {
         if (isStylesheetOwner(event.target)) void mirrorOwner(event.target);
       }, true);
@@ -987,8 +992,8 @@ function buildLayoutSource({ enabled }) {
       clearText();
       clearPlaceholders();
       clearCards();
-      if (state.originalDir === null || state.originalDir === undefined) root.removeAttribute("dir");
-      else root.setAttribute("dir", state.originalDir);
+      if (state.originalDir === null) root.removeAttribute("dir");
+      else if (state.originalDir !== undefined) root.setAttribute("dir", state.originalDir);
     };
 
     // T3 Code places the page of a floating preview over the preview from
@@ -1006,7 +1011,7 @@ function buildLayoutSource({ enabled }) {
       if (state.applied === on) return;
       state.applied = on;
       if (on) {
-        if (state.originalDir === undefined) state.originalDir = root.getAttribute("dir");
+        state.originalDir = root.getAttribute("dir");
         root.setAttribute("dir", "rtl");
         root.setAttribute("data-t3-rtl-app", "on");
         ensureStyles();
@@ -1015,7 +1020,6 @@ function buildLayoutSource({ enabled }) {
           if (state.applied) remeasurePreviews();
         });
         if (document.body) schedule(document.body);
-        // The preview moves at once, and again once every copy is in place.
         remeasurePreviews();
       } else {
         undo();
@@ -1035,6 +1039,7 @@ function buildLayoutSource({ enabled }) {
       dispose() {
         state.disposed = true;
         if (state.observer) state.observer.disconnect();
+        if (state.directionGuard) state.directionGuard.disconnect();
         if (state.headWaiter) state.headWaiter.disconnect();
         if (state.frame) cancelAnimationFrame(state.frame);
         for (const remove of state.listeners) remove();

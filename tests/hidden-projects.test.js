@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { PROJECT_ID, patchHiddenProjects, readProjects } = require("../src/hidden-projects");
+const { PROJECT_ID, patchHiddenProjectGroups, patchHiddenProjects, readProjects } = require("../src/hidden-projects");
 const { applyChange, pick } = require("../src/extras-settings");
 const { createExtrasService } = require("../src/extras");
 const { createWorkingShelfService } = require("../src/working-shelf");
@@ -114,6 +114,57 @@ test("the sidebar code is passed on unchanged without hidden projects, and when 
   }
   const patched = patchHiddenProjects(SIDEBAR, [HIDDEN]).source;
   assert.equal(patchHiddenProjects(patched, [HIDDEN]).applied, false, "already changed");
+});
+
+const BUILDER = SIDEBAR.slice(SIDEBAR.indexOf("function Hg("), SIDEBAR.indexOf("function TU("));
+const SPLIT_MAIN = 'import{t as zL}from"./useSidebarProjectGroups-a.js";\n' + SIDEBAR.replace(BUILDER, "");
+const SPLIT_GROUPS = `${BUILDER}function K(e){return e}export{zL as t};`;
+
+function loadSplit(main, groups) {
+  const body = (source) => source.replace(/^import\{[^}]*\}from"[^"]*";\n/, "").replace(/export\{[^}]*\};$/, "");
+  return new Function(`${body(groups)}\n${body(main)}\nreturn { setData, zU };`)();
+}
+
+test("in T3 Code 0.1.14, which builds the project folders in a script of their own, a hidden project still leaves the folders and the scope", () => {
+  const main = patchHiddenProjects(SPLIT_MAIN, [HIDDEN]);
+  assert.equal(main.applied, true, main.problem);
+  const groups = patchHiddenProjectGroups(SPLIT_GROUPS, [HIDDEN]);
+  assert.equal(groups.applied, true, groups.problem);
+  const sidebar = loadSplit(main.source, groups.source);
+  sidebar.setData([project(SHOWN, "app"), project(HIDDEN, "alone")]);
+  const all = sidebar.zU();
+  assert.deepEqual(all.items, ["Add project", "All projects", "app"]);
+  assert.deepEqual([...all.scope], [`env:${SHOWN}`]);
+});
+
+test("the folders' script is changed only where the grouping is recognized, and the main script only when it imports the folders from it", () => {
+  assert.deepEqual(patchHiddenProjectGroups(SPLIT_GROUPS, []), { source: SPLIT_GROUPS, applied: false, problem: "no hidden projects" });
+  for (const source of ["let x=1;", SPLIT_GROUPS.replace("groupScratchProjects:!0", "scratch:!0"), SPLIT_GROUPS + SPLIT_GROUPS]) {
+    const result = patchHiddenProjectGroups(source, [HIDDEN]);
+    assert.equal(result.applied, false);
+    assert.equal(result.source, source);
+  }
+  const elsewhere = SPLIT_MAIN.replace("./useSidebarProjectGroups-a.js", "./other-a.js");
+  assert.equal(patchHiddenProjects(elsewhere, [HIDDEN]).applied, false);
+  assert.equal(patchHiddenProjectGroups(patchHiddenProjectGroups(SPLIT_GROUPS, [HIDDEN]).source, [HIDDEN]).applied, false, "already changed");
+});
+
+test("the folders' script of T3 Code 0.1.14 is changed while a project is hidden", async () => {
+  const calls = [];
+  const send = async (method, params) => {
+    calls.push({ method, params });
+    if (method === "Fetch.getResponseBody") return { body: SPLIT_GROUPS, base64Encoded: false };
+    return {};
+  };
+  let hidden = [];
+  const service = createWorkingShelfService({ send, sections: () => ({ working: false, done: false, pinned: false }), hidden: () => hidden });
+  const paused = { requestId: "r", request: { url: "t3code://app/assets/useSidebarProjectGroups-x.js" }, responseStatusCode: 200, responseHeaders: [] };
+  await service.handlePaused(paused);
+  assert.deepEqual(calls.map((call) => call.method), ["Fetch.continueRequest"]);
+  hidden = [HIDDEN];
+  await service.handlePaused(paused);
+  const fulfilled = calls.find((call) => call.method === "Fetch.fulfillRequest");
+  assert.equal(Buffer.from(fulfilled.params.body, "base64").toString("utf8"), patchHiddenProjectGroups(SPLIT_GROUPS, [HIDDEN]).source);
 });
 
 test("the sidebar script is changed only while a project is hidden", async () => {

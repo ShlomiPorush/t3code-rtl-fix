@@ -8,7 +8,8 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { URL_PATTERN, patchSidebarChunk, createWorkingShelfService } = require("../src/working-shelf");
 const { ROUTE_URL_PATTERN, patchHomeRoute } = require("../src/home-route");
-const { CARDS_URL_PATTERN, patchCardAlignment, patchSidebarPopups } = require("../src/sidebar-popups");
+const { CARDS_MARKER, CARDS_URL_PATTERNS, patchCardAlignment, patchSidebarPopups } = require("../src/sidebar-popups");
+const { GROUPS_URL_PATTERN, patchHiddenProjectGroups, patchHiddenProjects } = require("../src/hidden-projects");
 const { patchCardRows, patchMainRows } = require("../src/pull-request-rows");
 
 // A small stand-in for T3 Code's sidebar code, with every site the patch
@@ -531,6 +532,51 @@ test("without project folders there is no Done section, and a section that is of
   assert.ok(!patchSidebarChunk(DONE_FIXTURE, BOTH).source.includes(gate));
 });
 
+const IN_0_1_14 = [
+  ["H=b?j:hK(j,l),", "R0=Fm({workingThreads:j,snoozedThreads:M,workingShelfExpanded:b,workingRouteThreadKey:l}),{visibleWorkingThreads:H}=R0,"],
+  ["function wK(e){return e.threads}", "function wK(e){return e.threads}function Fm(e){return{visibleWorkingThreads:e.workingShelfExpanded?e.workingThreads:hK(e.workingThreads,e.workingRouteThreadKey)}}"],
+  ["variant:a,navigationParent:", "variant:a,layout:xG,navigationParent:"],
+  ["t[195]!==a||t[196]!==e.isActive", "t[195]!==a||t[200]!==Ge||t[196]!==e.isActive"],
+  ["{project:e.project,className:`size-4`}", "{project:e.project,fallbackProjects:Ge,className:`size-4`}"],
+  ["Lw=0,Ft=`row`", "Lw=0,Ge=null,Ft=`row`"],
+];
+const FIXTURE_0_1_14 = replaced(FIXTURE, IN_0_1_14);
+const DONE_FIXTURE_0_1_14 = replaced(DONE_FIXTURE, [
+  ...IN_0_1_14,
+  ["const translate=(e,c)=>e+`|`+c.$context,", "const translate=e=>e.$_tree+`|`+e.context,"],
+  ["label:translate(`Working`,{$context:`sidebar section`})", "label:translate({$_hash:`abfca5724188e907`,$_tree:`Working`,context:`sidebar section`})"],
+  ["{label:n(`Working`,{$context:`thread status`})}", "{label:n({$_hash:`5e6bc1d2a0f0c0de`,$_tree:`Working`,context:`thread status`})}"],
+  ["{label:n(`Done`,{$context:`thread status`})}", "{label:n({$_hash:`3289313a9cc92802`,$_tree:`Done`,context:`thread status`})}"],
+]);
+
+test("T3 Code 0.1.14's sidebar, which builds the shelves in a helper and translates by hash, gets the same Working section", () => {
+  const result = patchSidebarChunk(FIXTURE_0_1_14, { working: true, done: false, pinned: true });
+  assert.equal(result.applied, true, result.problem);
+  const patched = load(result.source);
+  const folders = [{ threads: ["a1"] }];
+  assert.equal(patched.gK(hookInput(folders)).workingShelfEnabled, true);
+  assert.deepEqual(patched.gK(hookInput(folders)).orderedThreadKeys, ["w1", "w2", "p1", "a1", "s1", "d1"]);
+  assert.deepEqual(patched.gK(hookInput(null)).orderedThreadKeys, load(FIXTURE_0_1_14).gK(hookInput(null)).orderedThreadKeys);
+  assert.equal(patched.look([], "working"), "folder");
+  assert.equal(patched.look([], "pinned"), "folder");
+  const { icon, row } = patched.rowLook([], "folder", { navigationParent: "shelf:working", isActive: false, project: "P" }, "settle");
+  assert.deepEqual(icon.children, { project: "P", fallbackProjects: null, className: "size-4" });
+  assert.doesNotMatch(row.className, /ps-9/);
+});
+
+test("T3 Code 0.1.14's sidebar gets the Done section, with T3 Code's own translation of Done", () => {
+  const threads = [ended("a", "01"), ended("b", "05"), ended("c", "03", { lastVisitedAt: READ })];
+  const done = doneSidebar(BOTH, DONE_FIXTURE_0_1_14).show(threads, { working: ["w"] });
+  assert.deepEqual(done.rows.slice(0, 5), ["working-header", "working:w", "done-header", "done:b", "done:a"]);
+  assert.deepEqual(done.keys, ["w", "b", "a", "p1", "c"]);
+  assert.deepEqual([done.header.label, done.header.count, done.header.shelf], ["Done|thread status", 2, "done"]);
+  const unread = doneSidebar(DONE, DONE_FIXTURE_0_1_14).show(threads);
+  assert.deepEqual(unread.sections, { p1: "pinned", a: "done", b: "done", c: "active" });
+  const untranslated = replaced(DONE_FIXTURE_0_1_14, [["$_tree:`Done`,context:`thread status`", "$_tree:`Done`,context:`thread`"]]);
+  assert.equal(patchSidebarChunk(untranslated, BOTH).applied, false);
+  assert.equal(patchSidebarChunk(untranslated, WORKING).applied, true);
+});
+
 test("Done is refused unless each of its places is recognized, and Working is not", () => {
   const broken = [
     ["[b,x]=Ar(lK,!1,zo)", "[b,x]=Ar(lK,!0,zo)"],
@@ -558,8 +604,8 @@ test("Done is refused unless each of its places is recognized, and Working is no
   }
 });
 
-// The real code of the T3 Code installed on this machine, when there is one.
 function installedServerAsar() {
+  if (process.env.T3_SERVER_ASAR) return process.env.T3_SERVER_ASAR;
   const candidates = process.platform === "win32"
     ? [path.join(process.env.LOCALAPPDATA || "", "Programs", "t3code", "resources", "server.asar")]
     : process.platform === "darwin"
@@ -634,6 +680,33 @@ test("the installed T3 Code's sidebar code is recognized and stays valid", (t) =
   }
 });
 
+test("the installed T3 Code's sidebar hides a project, also where it builds the folders in a script of their own", (t) => {
+  if (process.env.T3_CHECK_INSTALLED !== "1") return t.skip("set T3_CHECK_INSTALLED=1 to check the installed T3 Code");
+  const asarPath = installedServerAsar();
+  if (!asarPath) return t.skip("T3 Code is not installed here");
+  const chunks = readInstalledChunks(asarPath, /^(?:main|useSidebarProjectGroups)-.*\.js$/);
+  const main = chunks.find((item) => item.name.startsWith("main-") && item.source.includes("sidebarWorkingShelfEnabled}"));
+  const patched = [patchHiddenProjects(main.source, ["hidden"])];
+  assert.equal(patched[0].applied, true, `${main.name}: ${patched[0].problem}`);
+  const groups = chunks.find((item) => item.name.startsWith("useSidebarProjectGroups-"));
+  if (groups) {
+    patched.push(patchHiddenProjectGroups(groups.source, ["hidden"]));
+    assert.equal(patched[1].applied, true, `${groups.name}: ${patched[1].problem}`);
+  }
+  const filters = patched.map((result) => result.source.split("t3RtlFixHideProjects$(`projects`").length - 1);
+  assert.equal(filters.reduce((a, b) => a + b), 1, "the folders are filtered once");
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "t3-hidden-"));
+  try {
+    patched.forEach((result, index) => {
+      const file = path.join(directory, `chunk${index}.mjs`);
+      fs.writeFileSync(file, result.source);
+      execFileSync(process.execPath, ["--check", file], { stdio: "pipe" });
+    });
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("the installed T3 Code's start route is recognized and stays valid", (t) => {
   if (process.env.T3_CHECK_INSTALLED !== "1") return t.skip("set T3_CHECK_INSTALLED=1 to check the installed T3 Code");
   const asarPath = installedServerAsar();
@@ -655,7 +728,8 @@ test("the installed T3 Code's issue and pull request cards are recognized and st
   if (process.env.T3_CHECK_INSTALLED !== "1") return t.skip("set T3_CHECK_INSTALLED=1 to check the installed T3 Code");
   const asarPath = installedServerAsar();
   if (!asarPath) return t.skip("T3 Code is not installed here");
-  const [chunk] = readInstalledChunks(asarPath, /^issuePresentation-.*\.js$/);
+  const chunk = readInstalledChunks(asarPath, /^(?:issuePresentation|issues)-.*\.js$/).find((item) => item.source.includes(CARDS_MARKER));
+  assert.ok(chunk, "the installed T3 Code has a script with the cards");
   const aligned = patchCardAlignment(chunk.source);
   assert.equal(aligned.applied, true, `${chunk.name}: ${aligned.problem}`);
   const result = patchCardRows(aligned.source);
@@ -704,7 +778,7 @@ test("the browser watches T3 Code's main script and start route, and a refusal i
   assert.equal(await createWorkingShelfService({ send: ok.send, sections: () => WORKING }).enable(), true);
   assert.deepEqual(ok.calls[0], {
     method: "Fetch.enable",
-    params: { patterns: [URL_PATTERN, ROUTE_URL_PATTERN, CARDS_URL_PATTERN].map((urlPattern) => ({ urlPattern, resourceType: "Script", requestStage: "Response" })) },
+    params: { patterns: [URL_PATTERN, ROUTE_URL_PATTERN, ...CARDS_URL_PATTERNS, GROUPS_URL_PATTERN].map((urlPattern) => ({ urlPattern, resourceType: "Script", requestStage: "Response" })) },
   });
   const refused = fakeConnection({ failEnable: true });
   const logs = [];

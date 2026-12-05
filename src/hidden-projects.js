@@ -50,11 +50,70 @@ function hideFunction(hidden) {
   );
 }
 
+const GROUPS_URL_PATTERN = "t3code://app/assets/useSidebarProjectGroups-*.js";
+const GROUPS_URL = /^t3code:\/\/app\/assets\/useSidebarProjectGroups-[^/]*\.js$/;
+
+function refused(source, hidden) {
+  if (typeof source !== "string") return "not text";
+  if (!Array.isArray(hidden) || hidden.length === 0) return "no hidden projects";
+  if (source.includes(HIDE)) return "already changed";
+  return null;
+}
+
+function applyEdits(source, edits) {
+  let patched = "";
+  let cursor = 0;
+  for (const edit of edits.sort((a, b) => a.start - b.start)) {
+    patched += source.slice(cursor, edit.start) + edit.text;
+    cursor = edit.end;
+  }
+  return patched + source.slice(cursor);
+}
+
+function builderEdit(source, builderAt) {
+  const builderLength = source.slice(builderAt + 1).search(/\}\s*function /);
+  if (builderLength < 0) return { problem: "project groups builder: no end" };
+  const builderEnd = builderAt + 1 + builderLength;
+  const grouped = single(
+    source,
+    new RegExp(`\\{projects:${ID}===\`manual\`\\?${ID}:(${ID}),groupScratchProjects:`),
+    "grouped projects",
+    builderAt,
+    builderEnd,
+  );
+  if (grouped.problem) return grouped;
+  const listed = single(
+    source,
+    new RegExp(`,${escapeId(grouped.match[1])}=(${ID}\\(\\)),`),
+    "grouped projects declaration",
+    builderAt,
+    grouped.match.index,
+  );
+  if (listed.problem) return listed;
+  const projectsAt = listed.match.index + `,${grouped.match[1]}=`.length;
+  return { edit: { start: projectsAt, end: projectsAt + listed.match[1].length, text: `${HIDE}(\`projects\`,${listed.match[1]})` } };
+}
+
+function patchHiddenProjectGroups(source, hidden) {
+  const unchanged = (problem) => ({ source, applied: false, problem });
+  const refusal = refused(source, hidden);
+  if (refusal) return unchanged(refusal);
+  const grouped = single(source, new RegExp(`\\{projects:${ID}===\`manual\`\\?${ID}:${ID},groupScratchProjects:`), "grouped projects");
+  if (grouped.problem) return unchanged(grouped.problem);
+  const builderAt = source.lastIndexOf("function ", grouped.match.index);
+  if (!/^function [\w$]+\(\)\{/.test(source.slice(builderAt))) return unchanged("grouped projects: not in a hook");
+  const projects = builderEdit(source, builderAt);
+  if (projects.problem) return unchanged(projects.problem);
+  return {
+    source: applyEdits(source, [{ start: builderAt, end: builderAt, text: hideFunction(hidden) }, projects.edit]),
+    applied: true,
+  };
+}
+
 function patchHiddenProjects(source, hidden) {
   const unchanged = (problem) => ({ source, applied: false, problem });
-  if (typeof source !== "string") return unchanged("not text");
-  if (!Array.isArray(hidden) || hidden.length === 0) return unchanged("no hidden projects");
-  if (source.includes(HIDE)) return unchanged("already changed");
+  const refusal = refused(source, hidden);
+  if (refusal) return unchanged(refusal);
 
   const returned = single(
     source,
@@ -69,29 +128,17 @@ function patchHiddenProjects(source, hidden) {
   }
   const built = single(hook, new RegExp(`,${escapeId(returned.match[1])}=(${ID})\\(\\),`), "project groups builder");
   if (built.problem) return unchanged(built.problem);
-  const builder = single(source, new RegExp(`function ${escapeId(built.match[1])}\\(\\)\\{`), "project groups builder function");
-  if (builder.problem) return unchanged(builder.problem);
-  const builderAt = builder.match.index;
-  const builderLength = source.slice(builderAt + 1).search(/\}\s*function /);
-  if (builderLength < 0) return unchanged("project groups builder: no end");
-  const builderEnd = builderAt + 1 + builderLength;
-  const grouped = single(
-    source,
-    new RegExp(`\\{projects:${ID}===\`manual\`\\?${ID}:(${ID}),groupScratchProjects:`),
-    "grouped projects",
-    builderAt,
-    builderEnd,
-  );
-  if (grouped.problem) return unchanged(grouped.problem);
-  const listed = single(
-    source,
-    new RegExp(`,${escapeId(grouped.match[1])}=(${ID}\\(\\)),`),
-    "grouped projects declaration",
-    builderAt,
-    grouped.match.index,
-  );
-  if (listed.problem) return unchanged(listed.problem);
-  const projectsAt = listed.match.index + `,${grouped.match[1]}=`.length;
+  const builderName = escapeId(built.match[1]);
+  const builder = single(source, new RegExp(`function ${builderName}\\(\\)\\{`), "project groups builder function");
+  let projects = null;
+  if (builder.problem) {
+    const imported = new RegExp(`import\\{[^}]* as ${builderName}[,}][^;]*?from"\\./useSidebarProjectGroups-[^"/]*\\.js"`);
+    if (!imported.test(source)) return unchanged(builder.problem);
+  } else {
+    projects = builderEdit(source, builder.match.index);
+    if (projects.problem) return unchanged(projects.problem);
+  }
+  const hideAt = builder.problem ? hookAt : builder.match.index;
 
   const taken = single(
     source,
@@ -121,22 +168,15 @@ function patchHiddenProjects(source, hidden) {
   const scopeAt = declared.match.index + `,${scope}=`.length;
 
   const edits = [
-    { start: builderAt, end: builderAt, text: hideFunction(hidden) },
-    { start: projectsAt, end: projectsAt + listed.match[1].length, text: `${HIDE}(\`projects\`,${listed.match[1]})` },
+    { start: hideAt, end: hideAt, text: hideFunction(hidden) },
+    ...(projects ? [projects.edit] : []),
     {
       start: scopeAt,
       end: scopeAt + declared.match[1].length,
       text: `${HIDE}(\`scope\`,${declared.match[1]},${taken.match[1]})`,
     },
-  ].sort((a, b) => a.start - b.start);
-
-  let patched = "";
-  let cursor = 0;
-  for (const edit of edits) {
-    patched += source.slice(cursor, edit.start) + edit.text;
-    cursor = edit.end;
-  }
-  return { source: patched + source.slice(cursor), applied: true };
+  ];
+  return { source: applyEdits(source, edits), applied: true };
 }
 
-module.exports = { PROJECT_ID, patchHiddenProjects, readProjects };
+module.exports = { GROUPS_URL, GROUPS_URL_PATTERN, PROJECT_ID, patchHiddenProjectGroups, patchHiddenProjects, readProjects };

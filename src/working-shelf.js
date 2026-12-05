@@ -29,9 +29,9 @@
 // This module has no side effects when it is loaded, so tests can use it.
 
 const { ROUTE_URL, ROUTE_URL_PATTERN, patchHomeRoute } = require("./home-route");
-const { CARDS_URL, CARDS_URL_PATTERN, patchCardAlignment, patchSidebarPopups } = require("./sidebar-popups");
+const { CARDS_MARKER, CARDS_URL, CARDS_URL_PATTERNS, patchCardAlignment, patchSidebarPopups } = require("./sidebar-popups");
 const { patchCardRows, patchMainRows } = require("./pull-request-rows");
-const { patchHiddenProjects } = require("./hidden-projects");
+const { GROUPS_URL, GROUPS_URL_PATTERN, patchHiddenProjectGroups, patchHiddenProjects } = require("./hidden-projects");
 
 const ID = "[\\w$]+";
 const URL_PATTERN = "t3code://app/assets/main-*.js";
@@ -88,6 +88,10 @@ function isModuleName(source, name) {
   return new RegExp(`\\bimport\\{(?:[^}]*[\\s,])?${id}[,}]|\\bfunction ${id}\\(`).test(source);
 }
 
+function translated(text, context) {
+  return `(?:\`${text}\`,\\{\\$context:\`${context}\`\\}|\\{\\$_hash:\`[0-9a-f]+\`,\\$_tree:\`${text}\`,context:\`${context}\`\\})`;
+}
+
 // A thread is Done when it is ready and unread by the functions of T3 Code's own
 // label, unless its run failed, which that label can also call Done. A thread
 // that waits for input is in the section until it is answered. T3 Code marks
@@ -109,16 +113,12 @@ function doneHook({ status, unread, lastVisited, visits }) {
   );
 }
 
-// The Done section's places in the sidebar hook, and the hook it adds before
-// hookAt, at the top of the module.
 function doneHookSites(source, { inHook, groups, activeThreads, folderList, expanded, openRow, hookAt }) {
-  // T3 Code's hook for a shelf's saved state, and its React.
   const stored = inHook("done state", new RegExp(`\\[${escapeId(expanded)},${ID}\\]=(${ID})\\(${ID},!1,(${ID})\\)`));
   if (stored.problem) return stored;
   const react = inHook("done react", new RegExp(`\\(0,(${ID})\\.useSyncExternalStore\\)`));
   if (react.problem) return react;
-  // The project folders, built from the active threads in a fresh array on
-  // each render, so T3 Code's cache of the rendered list sees every change.
+  // A reused array would hide changes from T3 Code's cache of the rendered list.
   const folders = inHook(
     "done folders",
     new RegExp(`[,;]${folderList}=(${groups})===null\\?null:${ID}\\(${groups},(${activeThreads}),${ID}\\)\\.map\\(`),
@@ -126,11 +126,9 @@ function doneHookSites(source, { inHook, groups, activeThreads, folderList, expa
   if (folders.problem) return folders;
   const keyOf = inHook("done keys", new RegExp(`orderedThreadKeys:${ID}\\.map\\((${ID})\\)`));
   if (keyOf.problem) return keyOf;
-  // The sections of the rows. A drag on a row's settle button stays in one.
   const sectionOf = inHook("done sections", new RegExp(`,\\[${ID},\`settled\`\\](?=\\]\\)for\\()`));
   if (sectionOf.problem) return sectionOf;
 
-  // A row's status label, which is Done when its thread is unread.
   const label = single(
     source,
     new RegExp(
@@ -145,7 +143,7 @@ function doneHookSites(source, { inHook, groups, activeThreads, folderList, expa
     source,
     new RegExp(
       `=${escapeId(rowStatus)}===\`preparing\`\\|\\|[^;]*?:${escapeId(isUnread)}\\?` +
-        `\\{label:${ID}\\(\`Done\`,\\{\\$context:\`thread status\`\\}\\)`,
+        `\\{label:${ID}\\((${translated("Done", "thread status")})\\)`,
     ),
     "done label text",
     label.match.index,
@@ -175,9 +173,9 @@ function doneHookSites(source, { inHook, groups, activeThreads, folderList, expa
   const activeAt = folders.match.index + folders.match[0].indexOf(`(${groupsName},${activeName},`) + `(${groupsName},`.length;
   const sectionsEnd = sectionOf.match.index + sectionOf.match[0].length;
   return {
+    doneLabel: text.match[1],
     edits: [
       { start: hookAt, end: hookAt, text: doneHook(names) },
-      // The Done threads, before the folders, which no longer have them.
       {
         start: folders.match.index + 1,
         end: folders.match.index + 1,
@@ -191,9 +189,7 @@ function doneHookSites(source, { inHook, groups, activeThreads, folderList, expa
   };
 }
 
-// The Done section's places in the sidebar component, and in its header.
-function doneListSites(source, { folderList, from }) {
-  // Where the component takes the project folders from the hook.
+function doneListSites(source, { folderList, from, doneLabel }) {
   const taken = single(
     source,
     new RegExp(`,projectFolders:${escapeId(folderList)}(?=,[^;]*?\\}=${ID}\\(\\{projectScopeKey:)`),
@@ -208,7 +204,7 @@ function doneListSites(source, { folderList, from }) {
     source,
     new RegExp(
       `case\`working-header\`:(${ID})\\.push\\(\\(0,(${ID})\\.jsx\\)\\((${ID}),\\{marker:\`working-header\`,className:\`mt-auto\`,` +
-        `label:(${ID})\\(\`Working\`,\\{\\$context:\`sidebar section\`\\}\\),count:${ID}\\.length,` +
+        `label:(${ID})\\(${translated("Working", "sidebar section")}\\),count:${ID}\\.length,` +
         `toggle:\\{expanded:${ID},onToggle:${ID}\\}\\},\`working-shelf-header\`\\)\\);break (${ID});`,
     ),
     "done header",
@@ -218,7 +214,6 @@ function doneListSites(source, { folderList, from }) {
   if (hasFunction(source, taken.match.index, header.match.index)) return { problem: "done list: not in one component" };
   const [, list, jsx, component, translate, block] = header.match;
 
-  // The header component's name for its shelf, which its rows have as parent.
   const shelf = single(
     source,
     new RegExp(`function ${escapeId(component)}\\(e\\)\\{let ${ID}=\\(0,${ID}\\.c\\)\\(\\d+\\),${ID}=(?=e\\.marker===\`working-header\`\\?\`working\`:)`),
@@ -235,7 +230,7 @@ function doneListSites(source, { folderList, from }) {
         end: header.match.index,
         text:
           `case\`done-header\`:${list}.push((0,${jsx}.jsx)(${component},{marker:\`done-header\`,` +
-          `label:${translate}(\`Done\`,{$context:\`thread status\`}),count:${DONE}.threads.length,` +
+          `label:${translate}(${doneLabel}),count:${DONE}.threads.length,` +
           `toggle:{expanded:${DONE}.expanded,onToggle:${DONE}.toggle}},\`done-shelf-header\`));break ${block};`,
       },
       { start: shelfEnd, end: shelfEnd, text: "e.marker===`done-header`?`done`:" },
@@ -243,17 +238,31 @@ function doneListSites(source, { folderList, from }) {
   };
 }
 
+function workingRowsIn(inHook, working) {
+  const before0114 = inHook("working rows", new RegExp(`[,;](${ID})=(${ID})\\?${working}:${ID}\\(${working},(${ID})\\)[,;]`));
+  if (!before0114.problem) {
+    const [, workingRows, expanded, openRow] = before0114.match;
+    return { workingRows, expanded, openRow };
+  }
+  const shelves = inHook(
+    "working shelves",
+    new RegExp(`[,;](${ID})=${ID}\\(\\{workingThreads:${working},[^;]*?workingShelfExpanded:(${ID}),[^;]*?workingRouteThreadKey:(${ID})[,}]`),
+  );
+  if (shelves.problem) return shelves;
+  const [, built, expanded, openRow] = shelves.match;
+  const rows = inHook("working rows", new RegExp(`[{,]visibleWorkingThreads:(${ID})\\}=${escapeId(built)}[,;]`));
+  if (rows.problem) return rows;
+  return { workingRows: rows.match[1], expanded, openRow };
+}
+
 function patchSidebarChunk(source, sections) {
   const unchanged = (problem) => ({ source, applied: false, problem });
   if (typeof source !== "string") return unchanged("not text");
 
-  // The selector of T3 Code's own setting.
   const selector = single(source, new RegExp(`function (${ID})\\(e\\)\\{return e\\.sidebarWorkingShelfEnabled\\}`), "setting");
   if (selector.problem) return unchanged(selector.problem);
   const setting = escapeId(selector.match[1]);
 
-  // The gate in the sidebar hook: "setting && folderGroups === null". The
-  // folder groups are the boring sidebar's project folders.
   const gate = single(
     source,
     new RegExp(`folderGroups:(${ID})(?:,${ID}:${ID})*\\}=e,(?:${ID}=[^,;{}()]*,)*?(${ID})=${ID}\\(${setting}\\)(&&(${ID})===null),`),
@@ -267,29 +276,30 @@ function patchSidebarChunk(source, sections) {
   const hookEnd = Math.min(source.length, gate.match.index + HOOK_WINDOW);
   const inHook = (label, regex) => single(source, regex, label, gate.match.index, hookEnd);
 
-  // The order of the sidebar's threads for keyboard selection, in the same
-  // hook: the pinned and active threads, the rendered project folders built
-  // from the folder groups, and the visible rows of the Working section.
+  const nameInHook = (name) => {
+    const found = new Set(allMatches(source.slice(gate.match.index, hookEnd), new RegExp(`[{,]${name}:(${ID})[,}]`)).map((match) => match[1]));
+    return found.size === 1 ? { name: [...found][0] } : { problem: `${name}: ${found.size} names` };
+  };
   const lists = {};
   for (const name of ["pinnedThreads", "activeThreads", "workingThreads"]) {
-    const found = inHook(name, new RegExp(`[{,]${name}:(${ID})[,}]`));
+    const found = nameInHook(name);
     if (found.problem) return unchanged(found.problem);
-    lists[name] = escapeId(found.match[1]);
+    lists[name] = escapeId(found.name);
   }
   const folders = inHook("folders", new RegExp(`[,;](${ID})=${groups}===null\\?null:`));
   if (folders.problem) return unchanged(folders.problem);
   const folderList = escapeId(folders.match[1]);
-  const shown = inHook("working rows", new RegExp(`[,;](${ID})=(${ID})\\?${lists.workingThreads}:${ID}\\(${lists.workingThreads},(${ID})\\)[,;]`));
+  const shown = workingRowsIn(inHook, lists.workingThreads);
   if (shown.problem) return unchanged(shown.problem);
-  const workingRows = shown.match[1];
+  const { workingRows } = shown;
   const doneHooked = sections.done
     ? doneHookSites(source, {
         inHook,
         groups,
         activeThreads: lists.activeThreads,
         folderList,
-        expanded: shown.match[2],
-        openRow: shown.match[3],
+        expanded: shown.expanded,
+        openRow: shown.openRow,
         hookAt: selector.match.index,
       })
     : { edits: [] };
@@ -379,12 +389,13 @@ function patchSidebarChunk(source, sections) {
   );
   if (parent.problem) return unchanged(parent.problem);
   const lookEnd = look.match.index + look.match[0].length;
-  // It is the prop right after the variant, as in T3 Code's code.
+  const propsBetween = parent.match.index >= lookEnd ? source.slice(lookEnd, parent.match.index) : null;
   if (
     parent.match[1] !== look.match[2] ||
     parent.match[2] !== look.match[3] ||
     !look.match[0].endsWith(",") ||
-    parent.match.index !== lookEnd
+    propsBetween === null ||
+    !new RegExp(`^(?:${ID}:${ID},)*$`).test(propsBetween)
   ) {
     return unchanged("working parent: not the rendered row's");
   }
@@ -402,10 +413,10 @@ function patchSidebarChunk(source, sections) {
   const icon = single(
     source,
     new RegExp(
-      `(${ID})\\[(\\d+)\\]!==${A}\\|\\|\\1\\[\\d+\\]!==(${ID})\\.isActive\\|\\|\\1\\[\\d+\\]!==\\3\\.project\\|\\|\\1\\[\\d+\\]!==(${ID})\\?` +
+      `(${ID})\\[(\\d+)\\]!==${A}\\|\\|(?:\\1\\[\\d+\\]!==${ID}\\|\\|)*\\1\\[\\d+\\]!==(${ID})\\.isActive\\|\\|\\1\\[\\d+\\]!==\\3\\.project\\|\\|\\1\\[\\d+\\]!==(${ID})\\?` +
         `\\(${ID}=${A}\\?null:\\(0,${ID}\\.jsx\\)\\(\`span\`,\\{className:${ID}\\(\`flex shrink-0 items-center transition-opacity\`,` +
         `\\(!\\3\\.isActive\\|\\|\\4===\`unsettle\`\\)&&\`[^\`]*\`\\),` +
-        `children:\\3\\.project\\?\\(0,${ID}\\.jsx\\)\\(${ID},\\{project:\\3\\.project,className:\`size-4\`\\}\\):null\\}\\),\\1\\[\\2\\]=${A},`,
+        `children:\\3\\.project\\?\\(0,${ID}\\.jsx\\)\\(${ID},\\{project:\\3\\.project,(?:${ID}:${ID},)*className:\`size-4\`\\}\\):null\\}\\),\\1\\[\\2\\]=${A},`,
     ),
     "row icon",
   );
@@ -429,7 +440,7 @@ function patchSidebarChunk(source, sections) {
   if (componentSites.some((index) => index < declared.match.index)) return unchanged("rows: sites out of order");
   if (hasFunction(source, declared.match.index, Math.max(...componentSites))) return unchanged("rows: not in one component");
 
-  const doneListed = sections.done ? doneListSites(source, { folderList: F, from: declared.match.index }) : { edits: [] };
+  const doneListed = sections.done ? doneListSites(source, { folderList: F, from: declared.match.index, doneLabel: doneHooked.doneLabel }) : { edits: [] };
   if (doneListed.problem) return unchanged(doneListed.problem);
 
   // Whether there are project folders is recorded in the statement where
@@ -598,6 +609,7 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
     ]);
   }
   function patchCards(text) {
+    if (!text.includes(CARDS_MARKER)) return null;
     return applySteps(text, [
       { name: "card alignment", patch: patchCardAlignment, changed: "the issue and pull request cards keep their alignment on either side" },
       { name: "pull request row", patch: patchCardRows, changed: pullRequestRows },
@@ -607,12 +619,18 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
     sidebar: { name: "sidebar", isOn: () => true, patch: patchMain },
     home: { name: "start page", isOn: home, patch: (text) => (home() ? patchHomeRoute(text, hidden()) : null), changed: "the Home page was added" },
     cards: { name: "card", isOn: () => true, patch: patchCards },
+    groups: {
+      name: "project groups",
+      isOn: () => hidden().length > 0,
+      patch: (text) => patchHiddenProjectGroups(text, hidden()),
+      changed: "the hidden projects left the sidebar",
+    },
   };
 
   async function enable() {
     try {
       await send("Fetch.enable", {
-        patterns: [URL_PATTERN, ROUTE_URL_PATTERN, CARDS_URL_PATTERN].map((urlPattern) => ({ urlPattern, resourceType: "Script", requestStage: "Response" })),
+        patterns: [URL_PATTERN, ROUTE_URL_PATTERN, ...CARDS_URL_PATTERNS, GROUPS_URL_PATTERN].map((urlPattern) => ({ urlPattern, resourceType: "Script", requestStage: "Response" })),
       });
       return true;
     } catch (error) {
@@ -629,7 +647,7 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
         logOnce(`could not pass T3 Code's script on: ${error.message}`);
       });
     const url = params.request?.url || "";
-    const script = ROUTE_URL.test(url) ? scripts.home : CARDS_URL.test(url) ? scripts.cards : scripts.sidebar;
+    const script = ROUTE_URL.test(url) ? scripts.home : CARDS_URL.test(url) ? scripts.cards : GROUPS_URL.test(url) ? scripts.groups : scripts.sidebar;
     try {
       if (!script.isOn() || params.responseStatusCode !== 200 || params.responseErrorReason) return await pass();
       const body = await send("Fetch.getResponseBody", { requestId });

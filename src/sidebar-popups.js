@@ -5,7 +5,7 @@ const RIGHT = "side:`right`";
 const MIRRORED = 'side:(document.documentElement.getAttribute("data-t3-rtl-app")==="on"?`left`:`right`)';
 
 const SITES = [
-  new RegExp(`side:\`right\`,render:\\(0,${ID}\\.jsx\\)\\(\`button\`,\\{type:\`button\`,"aria-label":${ID}\\(\`(?:Un-s|S)ettle thread\`\\)`, "g"),
+  new RegExp(`side:\`right\`,render:\\(0,${ID}\\.jsx\\)\\(\`button\`,\\{type:\`button\`,"aria-label":${ID}\\((?:\`(?:Un-s|S)ettle thread\`|\\{\\$_hash:\`[0-9a-f]+\`,\\$_tree:\`(?:Un-s|S)ettle thread\`\\})\\)`, "g"),
   new RegExp(`onOpenPullRequest:${ID},side:\`right\`\\}`, "g"),
   new RegExp(`side:\`right\`,children:\\[\\(0,${ID}\\.jsx\\)\\(${ID},\\{links:[^{}]*?mountScope:\`sidebar-tooltip\``, "g"),
 ];
@@ -22,8 +22,9 @@ function patchSidebarPopups(source) {
   return { applied: true, source: patched + source.slice(cursor) };
 }
 
-const CARDS_URL_PATTERN = "t3code://app/assets/issuePresentation-*.js";
-const CARDS_URL = /^t3code:\/\/app\/assets\/issuePresentation-[^/]*\.js$/;
+const CARDS_URL_PATTERNS = ["t3code://app/assets/issuePresentation-*.js", "t3code://app/assets/issues-*.js"];
+const CARDS_URL = /^t3code:\/\/app\/assets\/(?:issuePresentation|issues)-[^/]*\.js$/;
+const CARDS_MARKER = "{align:`start`}";
 const CARD_ALIGNMENT = new RegExp(`(${ID})===\`right\`\\?\\{align:\`start\`\\}:\\{\\}`, "g");
 
 function patchCardAlignment(source) {
@@ -40,4 +41,4 @@ function patchCardAlignment(source) {
   };
 }
 
-module.exports = { CARDS_URL, CARDS_URL_PATTERN, patchCardAlignment, patchSidebarPopups };
+module.exports = { CARDS_MARKER, CARDS_URL, CARDS_URL_PATTERNS, patchCardAlignment, patchSidebarPopups };

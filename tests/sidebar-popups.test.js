@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { CARDS_URL, CARDS_URL_PATTERN, patchCardAlignment, patchSidebarPopups } = require("../src/sidebar-popups");
+const { CARDS_URL, CARDS_URL_PATTERNS, patchCardAlignment, patchSidebarPopups } = require("../src/sidebar-popups");
 
 const POPUPS = [
   "function sidebarPopupSides(n,$,xt,pv,iv,jV,Qn,Pt,Yt){return[",
@@ -32,6 +32,18 @@ test("the popups of a sidebar row open toward the conversation in the mirrored l
   assert.equal(result.applied, true, result.problem);
   assert.deepEqual(sidesIn(POPUPS, "on"), T3_SIDES);
   assert.deepEqual(sidesIn(result.source, "on"), ["left", "left", "left", "left", "left", "right", "left"]);
+});
+
+test("the settle buttons of T3 Code 0.1.14, which translates by hash, open toward the conversation too", () => {
+  const hashed = POPUPS.replace(/n\(`(Un-settle thread|Settle thread)`\)/g, (_, label) => `n({$_hash:\`62430a10261a50af\`,$_tree:\`${label}\`})`);
+  assert.notEqual(hashed, POPUPS);
+  const result = patchSidebarPopups(hashed);
+  assert.equal(result.applied, true, result.problem);
+  const translate = (text) => text;
+  const jsx = (type, props) => props;
+  const document = { documentElement: { getAttribute: () => "on" } };
+  const sides = new Function("document", `${result.source}\nreturn sidebarPopupSides;`)(document);
+  assert.deepEqual(sides(translate, { jsx, jsxs: jsx }, "xt", "pv", "iv", "jV", "Qn", () => {}, () => {}), ["left", "left", "left", "left", "left", "right", "left"]);
 });
 
 test("outside the mirrored layout the popups keep T3 Code's side", () => {
@@ -68,7 +80,9 @@ test("the card alignment is changed only where it is found exactly once", () => 
 });
 
 test("the card script's address matches the pattern the browser watches", () => {
-  assert.equal(CARDS_URL_PATTERN, "t3code://app/assets/issuePresentation-*.js");
+  assert.deepEqual(CARDS_URL_PATTERNS, ["t3code://app/assets/issuePresentation-*.js", "t3code://app/assets/issues-*.js"]);
   assert.ok(CARDS_URL.test("t3code://app/assets/issuePresentation-MEUMiYYk.js"));
+  assert.ok(CARDS_URL.test("t3code://app/assets/issues-7LMblbKf.js"));
+  assert.ok(!CARDS_URL.test("t3code://app/assets/issues-a/evil.js"));
   assert.ok(!CARDS_URL.test("t3code://app/assets/main-GgskcymW.js"));
 });

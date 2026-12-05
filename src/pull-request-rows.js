@@ -3,10 +3,11 @@
 const ID = "[\\w$]+";
 const ROW_GLOBAL = "__t3RtlPullRequestRow";
 
-function pullRequestRow({ react, Row, rowClass, numberClass, Actor, cn }) {
+function pullRequestRow({ react, Row, rowClass, numberClass, Actor, cn, provider }) {
   return (props, key) => {
     if (typeof props.onOpenPullRequest !== "function") return undefined;
-    const { fallbackIcon, tracker } = props.t3code();
+    const { fallbackIcon, kind } = props.t3code();
+    const tracker = provider(kind);
     const Icon = props.presentation?.Icon ?? fallbackIcon;
     if (!Icon) return undefined;
     const link = props.link;
@@ -48,6 +49,22 @@ function single(source, regex, label) {
   return found[0];
 }
 
+function isModuleBinding(source, name) {
+  const id = name.replace(/\$/g, "\\$");
+  if (new RegExp(`\\bimport\\{[^}]* as ${id}[,}]`).test(source)) return true;
+  const declarations = [...source.matchAll(new RegExp(`(?:function |class |(?:var|let|const) |[,;{(])${id}(?:\\(|=(?!=))`, "g"))];
+  if (declarations.length !== 1) return false;
+  const at = declarations[0].index;
+  const topLevelFunction = new RegExp(`[;}]function ${id}\\(`, "y");
+  topLevelFunction.lastIndex = at - 1;
+  if (topLevelFunction.test(source)) return true;
+  const statement = source.lastIndexOf("var ", at);
+  if (statement < 1) return false;
+  const topLevelStrings = new RegExp(`[;}]var (?:${ID}=\`[^\`$]*\`,)*${id}=\`[^\`$]*\`[,;]`, "y");
+  topLevelStrings.lastIndex = statement - 1;
+  return topLevelStrings.test(source);
+}
+
 function patchMainRows(source) {
   try {
     const row = single(source, new RegExp(`\\(0,(${ID})\\.jsx\\)\\((${ID}),\\{number:${ID},title:${ID},status:${ID},meta:${ID},updatedAt:${ID}\\}\\)`), "issue row");
@@ -55,10 +72,11 @@ function patchMainRows(source) {
     const number = single(source, new RegExp(`\\(0,${ID}\\.jsx\\)\\(\`span\`,\\{className:(${ID}),children:${ID}\\.displayKey\\}\\)`), "issue number");
     const line = single(source, new RegExp(`className:(${ID})\\((${ID}),\`px-2 hover:bg-accent\\/60 `), "issue line");
     const exported = single(source, /export\{[^}]*\};?\s*(?:\/\/[^\n]*\s*)?$/, "export");
-    const imported = { Row: row[2], rowClass: line[2], numberClass: number[1], Actor: actor[1], cn: line[1] };
-    const local = Object.keys(imported).find((part) => !new RegExp(`\\bimport\\{[^}]* as ${imported[part].replace(/\$/g, "\\$")}[,}]`).test(source));
-    if (local) throw new Error(`${local} is not imported by the module`);
-    const parts = `{react:${row[1]},Row:${row[2]},rowClass:${line[2]},numberClass:${number[1]},Actor:${actor[1]},cn:${line[1]}}`;
+    const provider = single(source, new RegExp(`\\(${ID}=(${ID})\\(${ID}\\.tracker\\)`), "issue tracker");
+    const imported = { Row: row[2], rowClass: line[2], numberClass: number[1], Actor: actor[1], cn: line[1], provider: provider[1] };
+    const local = Object.keys(imported).find((part) => !isModuleBinding(source, imported[part]));
+    if (local) throw new Error(`${local} is not a name of the module`);
+    const parts = `{react:${row[1]},Row:${row[2]},rowClass:${line[2]},numberClass:${number[1]},Actor:${actor[1]},cn:${line[1]},provider:${provider[1]}}`;
     const added = `globalThis.${ROW_GLOBAL}=(props,key)=>{try{return(${pullRequestRow.toString()})(${parts})(props,key)}catch{return undefined}};`;
     return { applied: true, source: source.slice(0, exported.index) + added + source.slice(exported.index) };
   } catch (error) {
@@ -75,13 +93,12 @@ function patchCardRows(source) {
       new RegExp(`function ${ID}\\((${ID})\\)\\{return\\(\\(\\1===void 0\\?null:(${ID})\\.findByChangeRequestUrl\\(\\1\\)\\)\\?\\?\\2\\.get\\(void 0\\)\\)\\.changeRequest\\}`),
       "provider registry",
     )[2];
-    const provider = single(source, new RegExp(`function (${ID})\\((${ID})\\)\\{return ${ID}\\.find\\(\\2\\)===void 0\\?${ID}\\[\\2\\]\\?\\?\\{providerName:\\2,Icon:`), "provider")[1];
     const [text, react, row, entry] = site;
     const url = `${entry}.link.url`;
     const replaced =
       `((props,key)=>globalThis.${ROW_GLOBAL}?.(props,key)??(0,${react}.jsx)(${row},props,key))` +
       `({link:${entry}.link,t3code:()=>({fallbackIcon:${icons}.pullRequest,` +
-      `tracker:${provider}((${registry}.findByChangeRequestUrl(${url})??${registry}.get(void 0)).kind)}),` +
+      `kind:(${registry}.findByChangeRequestUrl(${url})??${registry}.get(void 0)).kind}),` +
       `number:${entry}.link.number,url:${url},title:`;
     return { applied: true, source: source.slice(0, site.index) + replaced + source.slice(site.index + text.length) };
   } catch (error) {
