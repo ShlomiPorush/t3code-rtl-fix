@@ -993,8 +993,9 @@ function buildLayoutSource({ enabled }) {
       clearText();
       clearPlaceholders();
       clearCards();
-      if (state.originalDir === null || state.originalDir === undefined) root.removeAttribute("dir");
-      else root.setAttribute("dir", state.originalDir);
+      if (state.originalDir === null) root.removeAttribute("dir");
+      else if (state.originalDir !== undefined) root.setAttribute("dir", state.originalDir);
+      state.originalDir = undefined;
     };
 
     // T3 Code places the page of a floating preview over the preview from
@@ -1012,7 +1013,7 @@ function buildLayoutSource({ enabled }) {
       if (state.applied === on) return;
       state.applied = on;
       if (on) {
-        if (state.originalDir === undefined) state.originalDir = root.getAttribute("dir");
+        state.originalDir = root.getAttribute("dir");
         root.setAttribute("dir", "rtl");
         root.setAttribute("data-t3-rtl-app", "on");
         ensureStyles();

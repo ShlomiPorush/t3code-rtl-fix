@@ -477,6 +477,18 @@ async function run(port) {
   await wait(300);
   const given = await evaluate(`document.documentElement.getAttribute("dir")`);
   check(given === "ltr", `Off did not give the page back the direction it wrote: ${given}`);
+
+  await evaluate(`document.documentElement.dir = "auto"`);
+  await evaluate(buildLayoutSource({ enabled: false }));
+  await wait(300);
+  const untouched = await evaluate(`document.documentElement.getAttribute("dir")`);
+  check(untouched === "auto", `A layout injected while off took the page's own direction: ${untouched}`);
+  await evaluate("globalThis.__t3RtlLayout.set(true)");
+  await wait(300);
+  await evaluate("globalThis.__t3RtlLayout.set(false)");
+  await wait(300);
+  const latest = await evaluate(`document.documentElement.getAttribute("dir")`);
+  check(latest === "auto", `Off gave back an older direction than the page had when the layout turned on: ${latest}`);
 }
 
 server.listen(0, "127.0.0.1", () => {
