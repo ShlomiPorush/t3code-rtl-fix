@@ -113,16 +113,12 @@ function doneHook({ status, unread, lastVisited, visits }) {
   );
 }
 
-// The Done section's places in the sidebar hook, and the hook it adds before
-// hookAt, at the top of the module.
 function doneHookSites(source, { inHook, groups, activeThreads, folderList, expanded, openRow, hookAt }) {
-  // T3 Code's hook for a shelf's saved state, and its React.
   const stored = inHook("done state", new RegExp(`\\[${escapeId(expanded)},${ID}\\]=(${ID})\\(${ID},!1,(${ID})\\)`));
   if (stored.problem) return stored;
   const react = inHook("done react", new RegExp(`\\(0,(${ID})\\.useSyncExternalStore\\)`));
   if (react.problem) return react;
-  // The project folders, built from the active threads in a fresh array on
-  // each render, so T3 Code's cache of the rendered list sees every change.
+  // A reused array would hide changes from T3 Code's cache of the rendered list.
   const folders = inHook(
     "done folders",
     new RegExp(`[,;]${folderList}=(${groups})===null\\?null:${ID}\\(${groups},(${activeThreads}),${ID}\\)\\.map\\(`),
@@ -130,11 +126,9 @@ function doneHookSites(source, { inHook, groups, activeThreads, folderList, expa
   if (folders.problem) return folders;
   const keyOf = inHook("done keys", new RegExp(`orderedThreadKeys:${ID}\\.map\\((${ID})\\)`));
   if (keyOf.problem) return keyOf;
-  // The sections of the rows. A drag on a row's settle button stays in one.
   const sectionOf = inHook("done sections", new RegExp(`,\\[${ID},\`settled\`\\](?=\\]\\)for\\()`));
   if (sectionOf.problem) return sectionOf;
 
-  // A row's status label, which is Done when its thread is unread.
   const label = single(
     source,
     new RegExp(
@@ -182,7 +176,6 @@ function doneHookSites(source, { inHook, groups, activeThreads, folderList, expa
     doneLabel: text.match[1],
     edits: [
       { start: hookAt, end: hookAt, text: doneHook(names) },
-      // The Done threads, before the folders, which no longer have them.
       {
         start: folders.match.index + 1,
         end: folders.match.index + 1,
@@ -196,9 +189,7 @@ function doneHookSites(source, { inHook, groups, activeThreads, folderList, expa
   };
 }
 
-// The Done section's places in the sidebar component, and in its header.
 function doneListSites(source, { folderList, from, doneLabel }) {
-  // Where the component takes the project folders from the hook.
   const taken = single(
     source,
     new RegExp(`,projectFolders:${escapeId(folderList)}(?=,[^;]*?\\}=${ID}\\(\\{projectScopeKey:)`),
@@ -223,7 +214,6 @@ function doneListSites(source, { folderList, from, doneLabel }) {
   if (hasFunction(source, taken.match.index, header.match.index)) return { problem: "done list: not in one component" };
   const [, list, jsx, component, translate, block] = header.match;
 
-  // The header component's name for its shelf, which its rows have as parent.
   const shelf = single(
     source,
     new RegExp(`function ${escapeId(component)}\\(e\\)\\{let ${ID}=\\(0,${ID}\\.c\\)\\(\\d+\\),${ID}=(?=e\\.marker===\`working-header\`\\?\`working\`:)`),
@@ -269,13 +259,10 @@ function patchSidebarChunk(source, sections) {
   const unchanged = (problem) => ({ source, applied: false, problem });
   if (typeof source !== "string") return unchanged("not text");
 
-  // The selector of T3 Code's own setting.
   const selector = single(source, new RegExp(`function (${ID})\\(e\\)\\{return e\\.sidebarWorkingShelfEnabled\\}`), "setting");
   if (selector.problem) return unchanged(selector.problem);
   const setting = escapeId(selector.match[1]);
 
-  // The gate in the sidebar hook: "setting && folderGroups === null". The
-  // folder groups are the boring sidebar's project folders.
   const gate = single(
     source,
     new RegExp(`folderGroups:(${ID})(?:,${ID}:${ID})*\\}=e,(?:${ID}=[^,;{}()]*,)*?(${ID})=${ID}\\(${setting}\\)(&&(${ID})===null),`),
@@ -289,9 +276,6 @@ function patchSidebarChunk(source, sections) {
   const hookEnd = Math.min(source.length, gate.match.index + HOOK_WINDOW);
   const inHook = (label, regex) => single(source, regex, label, gate.match.index, hookEnd);
 
-  // The order of the sidebar's threads for keyboard selection, in the same
-  // hook: the pinned and active threads, the rendered project folders built
-  // from the folder groups, and the visible rows of the Working section.
   const nameInHook = (name) => {
     const found = new Set(allMatches(source.slice(gate.match.index, hookEnd), new RegExp(`[{,]${name}:(${ID})[,}]`)).map((match) => match[1]));
     return found.size === 1 ? { name: [...found][0] } : { problem: `${name}: ${found.size} names` };

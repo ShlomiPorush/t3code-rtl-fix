@@ -63,7 +63,7 @@ function refused(source, hidden) {
 function applyEdits(source, edits) {
   let patched = "";
   let cursor = 0;
-  for (const edit of [...edits].sort((a, b) => a.start - b.start)) {
+  for (const edit of edits.sort((a, b) => a.start - b.start)) {
     patched += source.slice(cursor, edit.start) + edit.text;
     cursor = edit.end;
   }

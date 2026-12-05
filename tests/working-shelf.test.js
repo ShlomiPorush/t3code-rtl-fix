@@ -604,7 +604,6 @@ test("Done is refused unless each of its places is recognized, and Working is no
   }
 });
 
-// The real code of the T3 Code installed on this machine, when there is one.
 function installedServerAsar() {
   if (process.env.T3_SERVER_ASAR) return process.env.T3_SERVER_ASAR;
   const candidates = process.platform === "win32"

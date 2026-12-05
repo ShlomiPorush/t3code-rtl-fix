@@ -881,7 +881,6 @@ function buildLayoutSource({ enabled }) {
         root.setAttribute("dir", "rtl");
       });
       state.directionGuard.observe(root, { attributes: true, attributeFilter: ["dir"] });
-      // A stylesheet link is mirrored once its sheet has loaded.
       listen(document, "load", (event) => {
         if (isStylesheetOwner(event.target)) void mirrorOwner(event.target);
       }, true);
@@ -995,7 +994,6 @@ function buildLayoutSource({ enabled }) {
       clearCards();
       if (state.originalDir === null) root.removeAttribute("dir");
       else if (state.originalDir !== undefined) root.setAttribute("dir", state.originalDir);
-      state.originalDir = undefined;
     };
 
     // T3 Code places the page of a floating preview over the preview from
@@ -1022,7 +1020,6 @@ function buildLayoutSource({ enabled }) {
           if (state.applied) remeasurePreviews();
         });
         if (document.body) schedule(document.body);
-        // The preview moves at once, and again once every copy is in place.
         remeasurePreviews();
       } else {
         undo();
