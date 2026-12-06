@@ -2335,8 +2335,7 @@ function buildRepoStatusPageSource() {
       // a drag that allows only a copy would end without a drop there.
       event.dataTransfer.effectAllowed = item.dataset.pull ? "copyMove" : "copy";
       dragging = true;
-      clearTimeout(hideTimer);
-      // Chromium cancels the drag when the item is not under the pointer as dragstart returns.
+      // Set during dragstart, the item leaves the drag origin and Chromium cancels the drag.
       setTimeout(() => {
         if (dragging) tip.dataset.dragging = "";
       });
