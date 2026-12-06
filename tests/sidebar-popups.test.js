@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { CARDS_URL, CARDS_URL_PATTERNS, patchCardAlignment, patchSidebarPopups } = require("../src/sidebar-popups");
+const { CARDS_URL, CARDS_URL_PATTERNS, WRAPPED_TITLE_MARKER, patchCardAlignment, patchSidebarPopups, patchWrappedTitles } = require("../src/sidebar-popups");
 
 const POPUPS = [
   "function sidebarPopupSides(n,$,xt,pv,iv,jV,Qn,Pt,Yt){return[",
@@ -85,4 +85,39 @@ test("the card script's address matches the pattern the browser watches", () => 
   assert.ok(CARDS_URL.test("t3code://app/assets/issues-7LMblbKf.js"));
   assert.ok(!CARDS_URL.test("t3code://app/assets/issues-a/evil.js"));
   assert.ok(!CARDS_URL.test("t3code://app/assets/main-GgskcymW.js"));
+});
+
+const ROW =
+  "function rowTitle(e,w,t){let qt;t[139]!==e.layout||t[140]!==w?(qt=w===`card`&&[`top`,`middle`,`bottom`].some(t=>e.layout[t].some(nB)),t[139]=e.layout,t[140]=w,t[141]=qt):qt=t[141];" +
+  "let Jt=qt,Yt=1;return(Jt?`line-clamp-2 break-words whitespace-normal`:`truncate`)}" +
+  "function nB(e){return e.id===`title`&&e.form===`wrap`}";
+const titleIn = (source, variant, form) => {
+  const line = [{ id: "title", form }];
+  return new Function(`${source}\nreturn rowTitle;`)()({ layout: { top: [], middle: line, bottom: [] } }, variant, []);
+};
+
+test("when T3 Code's rows wrap a long title, the boring sidebar's rows wrap it too, and slim rows keep one line", () => {
+  const result = patchWrappedTitles(ROW);
+  assert.equal(result.applied, true, result.problem);
+  assert.ok(ROW.includes(WRAPPED_TITLE_MARKER));
+  const wrapped = "line-clamp-2 break-words whitespace-normal";
+  for (const variant of ["card", "folder", "folder-multiline"]) {
+    assert.equal(titleIn(ROW, variant, "wrap"), variant === "card" ? wrapped : "truncate", `T3 Code's own ${variant} row`);
+    assert.equal(titleIn(result.source, variant, "wrap"), wrapped, variant);
+    assert.equal(titleIn(result.source, variant, null), "truncate", `${variant} without wrapping`);
+  }
+  assert.equal(titleIn(result.source, "slim", "wrap"), "truncate");
+});
+
+test("the title lines are changed only where every site is found exactly once", () => {
+  for (const code of [
+    ROW.replace("let Jt=qt,", "let Jt=qt;"),
+    ROW.replace("(Jt?`line-clamp-2", "(Kt?`line-clamp-2"),
+    ROW.replace("qt=w===`card`", "qt=w===`slim`"),
+    ROW + ROW,
+  ]) {
+    const result = patchWrappedTitles(code);
+    assert.equal(result.applied, false);
+    assert.equal(result.source, code);
+  }
 });

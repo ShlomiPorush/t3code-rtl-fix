@@ -8,7 +8,7 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { URL_PATTERN, patchSidebarChunk, createWorkingShelfService } = require("../src/working-shelf");
 const { ROUTE_URL_PATTERN, patchHomeRoute } = require("../src/home-route");
-const { CARDS_MARKER, CARDS_URL_PATTERNS, patchCardAlignment, patchSidebarPopups } = require("../src/sidebar-popups");
+const { CARDS_MARKER, CARDS_URL_PATTERNS, WRAPPED_TITLE_MARKER, patchCardAlignment, patchSidebarPopups, patchWrappedTitles } = require("../src/sidebar-popups");
 const { GROUPS_URL_PATTERN, patchHiddenProjectGroups, patchHiddenProjects } = require("../src/hidden-projects");
 const { patchCardRows, patchMainRows } = require("../src/pull-request-rows");
 
@@ -661,7 +661,9 @@ test("the installed T3 Code's sidebar code is recognized and stays valid", (t) =
   assert.equal(popups.source.split('getAttribute("data-t3-rtl-app")==="on"?`left`:`right`').length - 1, 5, "the settle buttons and the issue and pull request badges");
   const rows = patchMainRows(popups.source);
   assert.equal(rows.applied, true, `${chunk.name}: ${rows.problem}`);
-  const result = { ...shelf, source: rows.source };
+  const titles = rows.source.includes(WRAPPED_TITLE_MARKER) ? patchWrappedTitles(rows.source) : { applied: true, source: rows.source };
+  assert.equal(titles.applied, true, `${chunk.name}: ${titles.problem}`);
+  const result = { ...shelf, source: titles.source };
   const setting = /function ([\w$]+)\(e\)\{return e\.sidebarWorkingShelfEnabled\}/.exec(result.source)[1].replace(/\$/g, "\\$");
   assert.match(result.source, new RegExp(`folderGroups:[\\w$]+(?:,[\\w$]+:[\\w$]+)*\\}=e,(?:[\\w$]+=[^,;{}()]*,)*?[\\w$]+=[\\w$]+\\(${setting}\\),`));
   assert.equal((result.source.match(/t3RtlFixHasFolders\$/g) || []).length, 7, "the flag is set once and read at the six added places");
@@ -843,6 +845,17 @@ test("when only Done is not recognized, Working is still shown, and the log says
 const POPUP = "function popup(n,$,xt){return(0,$.jsx)(xt,{side:`right`,render:(0,$.jsx)(`button`,{type:`button`,\"aria-label\":n(`Settle thread`)})})}";
 const OFF = { working: false, done: false };
 const decode = (body) => Buffer.from(body, "base64").toString("utf8");
+
+test("a main script without T3 Code's wrapped titles, as in T3 Code 0.1.13, does not log them as unrecognized", async () => {
+  const connection = fakeConnection({ body: `${FIXTURE}\n${POPUP}` });
+  const logs = [];
+  await createWorkingShelfService({ send: connection.send, sections: () => OFF, log: (m) => logs.push(m) }).handlePaused(paused());
+  assert.doesNotMatch(logs.join("\n"), /wrapped title/);
+  const wrapped = fakeConnection({ body: `${FIXTURE}\n${POPUP}\nlet x=Jt?${WRAPPED_TITLE_MARKER}` });
+  const wrappedLogs = [];
+  await createWorkingShelfService({ send: wrapped.send, sections: () => OFF, log: (m) => wrappedLogs.push(m) }).handlePaused(paused());
+  assert.match(wrappedLogs.join("\n"), /wrapped title code was not recognized/);
+});
 
 test("the sidebar's popups are changed, with or without the boring sidebar", async () => {
   const body = `${FIXTURE}\n${POPUP}`;

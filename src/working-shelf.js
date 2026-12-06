@@ -29,7 +29,15 @@
 // This module has no side effects when it is loaded, so tests can use it.
 
 const { ROUTE_URL, ROUTE_URL_PATTERN, patchHomeRoute } = require("./home-route");
-const { CARDS_MARKER, CARDS_URL, CARDS_URL_PATTERNS, patchCardAlignment, patchSidebarPopups } = require("./sidebar-popups");
+const {
+  CARDS_MARKER,
+  CARDS_URL,
+  CARDS_URL_PATTERNS,
+  WRAPPED_TITLE_MARKER,
+  patchCardAlignment,
+  patchSidebarPopups,
+  patchWrappedTitles,
+} = require("./sidebar-popups");
 const { patchCardRows, patchMainRows } = require("./pull-request-rows");
 const { GROUPS_URL, GROUPS_URL_PATTERN, patchHiddenProjectGroups, patchHiddenProjects } = require("./hidden-projects");
 
@@ -602,6 +610,9 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
     return applySteps(text, [
       ...(isOn(wanted) ? [{ name: "sidebar", patch: (code) => patchSidebar(code, wanted), changed: "changed in the boring sidebar" }] : []),
       { name: "sidebar popup", patch: patchSidebarPopups, changed: "the sidebar's popups open toward the conversation" },
+      ...(text.includes(WRAPPED_TITLE_MARKER)
+        ? [{ name: "wrapped title", patch: patchWrappedTitles, changed: "long thread titles wrap in every sidebar row when T3 Code's rows wrap them" }]
+        : []),
       { name: "issue row", patch: patchMainRows, changed: pullRequestRows },
       ...(hidden().length > 0
         ? [{ name: "hidden projects", patch: (code) => patchHiddenProjects(code, hidden()), changed: "the hidden projects left the sidebar" }]
