@@ -1739,7 +1739,6 @@ async function runSidebarTitleScrollChecks(sessionId) {
     await wait(1300);
     const scrolled = await state(id);
     await moveTo({ x: 400, y: 400 });
-    await wait(100);
     actual[id] = { before, entered, scrolled, left: await state(id) };
   }
   const long = {
