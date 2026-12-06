@@ -365,19 +365,14 @@ div.pointer-events-none.leading-relaxed.text-placeholder > .ml-2 {
   min-height: 2.25rem;
   padding-block: 0.375rem;
 }
-[data-sidebar-row][class~="h-9"] > .contents:has(> [class~="line-clamp-2"]) > [class~="ml-auto"][class~="min-w-8"]:not([class~="hidden"]) {
-  display: grid;
-  align-items: center;
-}
-[data-sidebar-row][class~="h-9"] > .contents:has(> [class~="line-clamp-2"]) > [class~="ml-auto"][class~="min-w-8"] > * {
-  grid-area: 1 / 1;
-  justify-self: end;
-}
-[data-sidebar-row][class~="h-9"] > .contents:has(> [class~="line-clamp-2"]) > [class~="ml-auto"][class~="min-w-8"] > :not([data-jump-hint]) {
+[data-sidebar-row][class~="h-9"] > .contents:has(> [class~="line-clamp-2"]) > [class~="ml-auto"][class~="min-w-8"] > [class~="tabular-nums"] {
   position: static;
 }
 [data-sidebar-row][class~="h-9"] > .contents:has(> [class~="line-clamp-2"]) > [class~="ml-auto"][class~="min-w-8"] > [class~="inset-y-0"] {
-  align-self: stretch;
+  position: absolute;
+  right: auto;
+  left: auto;
+  inset-inline-end: 0;
 }
 
 :root[data-t3-rtl-app="on"] [data-sidebar-row] > .contents:has(> :is([class~="group/unpin"], svg.lucide-pin)) > span[class~="shrink-0"]:first-child {
