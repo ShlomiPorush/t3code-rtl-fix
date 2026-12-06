@@ -846,10 +846,10 @@ const OFF = { working: false, done: false };
 const decode = (body) => Buffer.from(body, "base64").toString("utf8");
 
 test("the boring sidebar's folders show card rows only in a T3 Code with the row editor, and code that is not recognized is only logged", async () => {
-  const serve = async (body) => {
+  const serve = async (body, wanted = WORKING) => {
     const connection = fakeConnection({ body });
     const logs = [];
-    await createWorkingShelfService({ send: connection.send, sections: () => WORKING, log: (m) => logs.push(m) }).handlePaused(paused());
+    await createWorkingShelfService({ send: connection.send, sections: () => wanted, log: (m) => logs.push(m) }).handlePaused(paused());
     return { body: decode(connection.calls.at(-1).params.body), logs: logs.join("\n") };
   };
   const withoutEditor = await serve(`${FIXTURE}\n${POPUP}`);
@@ -860,6 +860,10 @@ test("the boring sidebar's folders show card rows only in a T3 Code with the row
   const withEditor = await serve(`${FIXTURE}\n${POPUP}${editor}`);
   assert.match(withEditor.logs, /rows set in T3 Code's row editor/);
   assert.doesNotMatch(withEditor.body, /`folder-multiline`:`folder`:/);
+
+  const pinnedWithEditor = await serve(`${FIXTURE}\n${POPUP}${editor}`, PINNED);
+  assert.doesNotMatch(pinnedWithEditor.logs, /changed in the boring sidebar/);
+  assert.match((await serve(`${FIXTURE}\n${POPUP}`, PINNED)).logs, /changed in the boring sidebar/);
 
   const unrecognized = await serve(`${FIXTURE.replace("`folder-multiline`:`folder`:", "`folder-tall`:`folder`:")}\n${POPUP}${editor}`);
   assert.match(unrecognized.logs, /card row code was not recognized/);

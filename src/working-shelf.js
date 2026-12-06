@@ -606,11 +606,12 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
   }
   const pullRequestRows = "the pull request cards show their rows like the issue cards";
   function patchMain(text) {
-    const wanted = sections();
+    const rowEditor = text.includes(ROW_EDITOR_MARKER);
+    const wanted = rowEditor ? { ...sections(), pinned: false } : sections();
     return applySteps(text, [
       ...(isOn(wanted) ? [{ name: "sidebar", patch: (code) => patchSidebar(code, wanted), changed: "changed in the boring sidebar" }] : []),
       { name: "sidebar popup", patch: patchSidebarPopups, changed: "the sidebar's popups open toward the conversation" },
-      ...(text.includes(ROW_EDITOR_MARKER)
+      ...(rowEditor
         ? [{ name: "card row", patch: patchBoringCardRows, changed: "the boring sidebar shows its threads in the rows set in T3 Code's row editor" }]
         : []),
       { name: "issue row", patch: patchMainRows, changed: pullRequestRows },
