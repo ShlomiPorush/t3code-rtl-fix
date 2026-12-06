@@ -120,6 +120,10 @@ const COMPOSER_BANNER_TEXT_SELECTOR = [
 ].join(", ");
 const TABLE_CONTAINER_SELECTOR = ".chat-markdown-table-container";
 const TABLE_VIEWPORT_SELECTOR = `${TABLE_CONTAINER_SELECTOR} [data-slot="scroll-area-viewport"]`;
+const SIDEBAR_ROW_SELECTOR = "[data-sidebar-row]";
+const SIDEBAR_TITLE_SELECTOR = '[dir][class~="truncate"]';
+const TITLE_SCROLL_MARKER = "data-t3-rtl-title-scroll";
+const TITLE_SCROLL_PIXELS_PER_SECOND = 50;
 const COMPOSER_ROOT_SELECTOR = ".composer-tiptap";
 const COMPOSER_CHIP_SELECTOR = ".react-renderer";
 const COMPOSER_MARKER = "data-t3-rtl-composer";
@@ -357,6 +361,10 @@ function buildInjectionSource(css) {
   const composerStyleId = ${JSON.stringify(COMPOSER_STYLE_ID)};
   const tableContainerSelector = ${JSON.stringify(TABLE_CONTAINER_SELECTOR)};
   const tableViewportSelector = ${JSON.stringify(TABLE_VIEWPORT_SELECTOR)};
+  const sidebarRowSelector = ${JSON.stringify(SIDEBAR_ROW_SELECTOR)};
+  const sidebarTitleSelector = ${JSON.stringify(SIDEBAR_TITLE_SELECTOR)};
+  const titleScrollMarker = ${JSON.stringify(TITLE_SCROLL_MARKER)};
+  const titleScrollPixelsPerSecond = ${TITLE_SCROLL_PIXELS_PER_SECOND};
 
   const previousState = globalThis[stateKey];
   if (previousState?.observer) previousState.observer.disconnect();
@@ -368,6 +376,8 @@ function buildInjectionSource(css) {
     document.removeEventListener("scroll", previousState.onTableScroll, true);
   }
   if (previousState?.onLayout) window.removeEventListener("t3-rtl-layout", previousState.onLayout);
+  if (previousState?.onRowOver) document.removeEventListener("pointerover", previousState.onRowOver);
+  if (previousState?.onRowOut) document.removeEventListener("pointerout", previousState.onRowOut);
 
   const state = {
     observer: null,
@@ -376,6 +386,8 @@ function buildInjectionSource(css) {
     tableResizeObserver: null,
     onTableScroll: null,
     onLayout: null,
+    onRowOver: null,
+    onRowOut: null,
   };
   globalThis[stateKey] = state;
 
@@ -702,8 +714,39 @@ function buildInjectionSource(css) {
     for (const root of outermost(new Set([...roots, ...rootsOf()]))) applyDirections(root);
   };
 
+  const rowEntered = (event) => {
+    const row = event.target.closest?.(sidebarRowSelector);
+    return row && !row.contains(event.relatedTarget) ? row : null;
+  };
+  const scrollTitle = (row) => {
+    const title = row.querySelector(sidebarTitleSelector);
+    if (!title) return;
+    const hidden = title.scrollWidth - title.clientWidth;
+    if (hidden < 2) return;
+    title.style.setProperty("--t3-rtl-title-shift", \`\${-hidden}px\`);
+    title.style.setProperty("--t3-rtl-title-time", \`\${Math.max(1, hidden / titleScrollPixelsPerSecond)}s\`);
+    title.setAttribute(titleScrollMarker, "");
+  };
+  const resetTitle = (row) => {
+    for (const title of row.querySelectorAll(\`[\${titleScrollMarker}]\`)) {
+      title.removeAttribute(titleScrollMarker);
+      title.style.removeProperty("--t3-rtl-title-shift");
+      title.style.removeProperty("--t3-rtl-title-time");
+    }
+  };
+
   const start = () => {
     if (!applyStyle() || !document.documentElement) return false;
+    state.onRowOver = (event) => {
+      const row = rowEntered(event);
+      if (row) scrollTitle(row);
+    };
+    state.onRowOut = (event) => {
+      const row = rowEntered(event);
+      if (row) resetTitle(row);
+    };
+    document.addEventListener("pointerover", state.onRowOver);
+    document.addEventListener("pointerout", state.onRowOut);
     state.tableResizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const viewport = entry.target.closest(tableViewportSelector);

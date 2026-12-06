@@ -367,3 +367,9 @@ div.pointer-events-none.leading-relaxed.text-placeholder > .ml-2 {
 :root[data-t3-rtl-app="on"] [data-sidebar-row] > .contents > :is([class~="group/unpin"], svg.lucide-pin) {
   order: -1;
 }
+
+[data-sidebar-row] [data-t3-rtl-title-scroll] {
+  text-overflow: clip;
+  text-indent: var(--t3-rtl-title-shift);
+  transition: text-indent var(--t3-rtl-title-time) linear 0.4s;
+}

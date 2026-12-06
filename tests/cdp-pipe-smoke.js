@@ -1562,6 +1562,7 @@ async function runNativeDirectionChecks(sessionId) {
   }
   process.stdout.write("CDP pipe direction over T3 Code direction attributes passed\n");
   await runTableScrollChecks(sessionId);
+  await runSidebarTitleScrollChecks(sessionId);
 }
 
 // T3 Code scrolls a wide table in a Base UI scroll area. Without a direction
@@ -1704,6 +1705,62 @@ async function runTableScrollChecks(sessionId) {
     throw new Error(`Unexpected right-to-left table scroll: ${JSON.stringify(actual)}`);
   }
   process.stdout.write("CDP pipe right-to-left table scroll passed\n");
+}
+
+async function runSidebarTitleScrollChecks(sessionId) {
+  const title = (id, dir, text) =>
+    '<div id="' + id + '" data-sidebar-row="' + id + '" style="display: flex; width: 160px; padding: 4px"><span id="' + id + '-title" dir="' + dir + '" class="truncate" style="display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">' + text + "</span></div>";
+  const fixture =
+    title("rtl-row", "rtl", Array(6).fill(rtlText).join(" ")) +
+    title("ltr-row", "ltr", "Personal deploy link the release of a public project") +
+    title("short-row", "ltr", "Short");
+  await send("Runtime.evaluate", { expression: "document.body.innerHTML = " + JSON.stringify(fixture) }, sessionId);
+  await send("Runtime.evaluate", { expression: injectionSource }, sessionId);
+  const centerOf = async (id) =>
+    (await send("Runtime.evaluate", {
+      expression: "(() => { const r = document.getElementById(" + JSON.stringify(id) + ").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()",
+      returnByValue: true,
+    }, sessionId)).result.value;
+  const state = async (id) =>
+    (await send("Runtime.evaluate", {
+      expression: "(() => { const t = document.getElementById(" + JSON.stringify(id + "-title") + "); const r = document.createRange(); const text = t.firstChild; r.setStart(text, text.length - 1); r.setEnd(text, text.length); const last = r.getBoundingClientRect(); const box = t.getBoundingClientRect(); return { scrolling: t.hasAttribute('data-t3-rtl-title-scroll'), endVisible: last.left >= box.left - 1 && last.right <= box.right + 1 }; })()",
+      returnByValue: true,
+    }, sessionId)).result.value;
+  const moveTo = (point) => send("Input.dispatchMouseEvent", { type: "mouseMoved", x: point.x, y: point.y }, sessionId);
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  const actual = {};
+  for (const id of ["rtl-row", "ltr-row", "short-row"]) {
+    const before = await state(id);
+    await moveTo(await centerOf(id));
+    await wait(100);
+    const entered = await state(id);
+    const fullScroll = (await send("Runtime.evaluate", {
+      expression: "parseFloat(getComputedStyle(document.getElementById(" + JSON.stringify(id + "-title") + ")).getPropertyValue('--t3-rtl-title-time') || '0') * 1000 + 600",
+      returnByValue: true,
+    }, sessionId)).result.value;
+    await wait(fullScroll);
+    const scrolled = await state(id);
+    await moveTo({ x: 400, y: 400 });
+    await wait(100);
+    actual[id] = { before, entered, scrolled, left: await state(id) };
+  }
+  const long = {
+    before: { scrolling: false, endVisible: false },
+    entered: { scrolling: true, endVisible: false },
+    scrolled: { scrolling: true, endVisible: true },
+    left: { scrolling: false, endVisible: false },
+  };
+  const short = {
+    before: { scrolling: false, endVisible: true },
+    entered: { scrolling: false, endVisible: true },
+    scrolled: { scrolling: false, endVisible: true },
+    left: { scrolling: false, endVisible: true },
+  };
+  const expected = { "rtl-row": long, "ltr-row": long, "short-row": short };
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Error("Unexpected sidebar title scroll: " + JSON.stringify(actual));
+  }
+  process.stdout.write("CDP pipe sidebar title scroll passed\n");
 }
 
 const timeout = setTimeout(() => {
