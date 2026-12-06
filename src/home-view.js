@@ -9,7 +9,7 @@
 
 function homeView({
   React, useProjects, useThreads, useBootstrapped, useNewThread, useRouter, useEnvironments,
-  projectReference, Frame, focusProps, Header, electron, main, frameClass, css, rowIcons, hiddenProjects = [],
+  projectReference, Frame, focusProps, Header, electron, modules, frameClass, css, rowIcons, hiddenProjects = [],
 }) {
   const h = React.createElement;
   const OLD_MS = 14 * 24 * 60 * 60 * 1000;
@@ -21,10 +21,15 @@ function homeView({
   let parts = null;
   function mainParts() {
     if (parts) return parts;
-    const functions = Object.values(main).filter((value) => typeof value === "function").map((value) => [value, String(value)]);
+    const exported = modules.map((module) =>
+      [...new Set(Object.values(module).filter((value) => typeof value === "function"))].map((value) => [value, String(value)]),
+    );
     const only = (...marks) => {
-      const found = functions.filter(([, text]) => marks.every((mark) => text.includes(mark)));
-      return found.length === 1 ? found[0][0] : null;
+      for (const functions of exported) {
+        const found = functions.filter(([, text]) => marks.every((mark) => text.includes(mark)));
+        if (found.length > 0) return found.length === 1 ? found[0][0] : null;
+      }
+      return null;
     };
     parts = {
       Icon: only("projectIcon?.kind===`monogram`", "projectIcon?.kind===`emoji`"),

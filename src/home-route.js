@@ -43,12 +43,10 @@ function functionAt(source, index) {
 }
 
 function names(source) {
-  // The component that forwards to a new thread.
   const path = single(source, new RegExp(`(${ID})\\.state\\.location\\.pathname===\`/\``), "start path");
   const forward = functionAt(source, path.index);
   const component = /^function ([\w$]+)\(\)\{/.exec(forward)?.[1];
   if (!component) throw new Error("forward: not a component");
-  // The hook that a variable of the component comes from.
   const hook = (variable, label) => single(forward, new RegExp(`[,; ]${escapeId(variable)}=(${ID})\\(\\)`), label)[1];
   const sorted = single(forward, new RegExp(`=${ID}\\((${ID})\\.filter\\(${ID}\\),(${ID}),\`updated_at\`\\)\\[0\\]`), "projects");
   const opened = single(forward, new RegExp(`(${ID})\\((${ID}),\\{replace:!0\\}\\)\\.then\\(`), "new thread");
@@ -56,7 +54,6 @@ function names(source) {
   const empty = single(forward, new RegExp(`=(${ID})\\?\\(0,(${ID})\\.jsx\\)\\(${ID},\\{\\}\\):null`), "no projects");
   const react = single(forward, new RegExp(`\\(0,(${ID})\\.useEffectEvent\\)`), "react")[1];
 
-  // The frame and the header of the page that this route shows on a failure.
   const framed = single(
     source,
     new RegExp(`\\(0,${escapeId(empty[2])}\\.jsxs\\)\\((${ID}),\\{\\.\\.\\.${ID},role:\`main\`,className:\`([^\`]*)\``),
@@ -72,6 +69,7 @@ function names(source) {
     component,
     jsx: empty[2],
     mainScript: single(source, /from"\.\/(main-[\w$-]+\.js)"/, "main script")[1],
+    scripts: [...new Set([...source.matchAll(/from"\.\/([\w$.-]+\.js)"/g)].map((match) => match[1]))],
     frameClass: framed[2],
     module: {
       React: react,
@@ -97,9 +95,10 @@ function patchHomeRoute(source, hiddenProjects = []) {
     if (foreign) throw new Error(`${foreign} is not a name of the module`);
     const exported = single(source, /export\{[^}]*\};?\s*(?:\/\/[^\n]*\s*)?$/, "export");
     const given = Object.entries(found.module).map(([key, name]) => `${key}:${name}`).join(",");
+    const scripts = [found.mainScript, ...found.scripts.filter((script) => script !== found.mainScript)];
     const added =
-      `import*as t3RtlHomeMain$ from"./${found.mainScript}";` +
-      `const t3RtlHome$=(${homeView.toString()})({${given},main:t3RtlHomeMain$,` +
+      scripts.map((script, index) => `import*as t3RtlHomeModule${index}$ from"./${script}";`).join("") +
+      `const t3RtlHome$=(${homeView.toString()})({${given},modules:[${scripts.map((_, index) => `t3RtlHomeModule${index}$`).join(",")}],` +
       `frameClass:${JSON.stringify(found.frameClass)},css:${JSON.stringify(HOME_CSS)},rowIcons:${JSON.stringify(ROW_ICONS)},` +
       `hiddenProjects:${JSON.stringify(hiddenProjects)}});`;
     const { route } = found;

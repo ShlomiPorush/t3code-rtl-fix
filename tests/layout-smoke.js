@@ -468,6 +468,27 @@ async function run(port) {
   await wait(300);
   const relinked = await evaluate(`document.querySelectorAll("[data-t3-rtl-mirror]").length`);
   check(relinked === 1, `A link that stopped being a stylesheet kept its copy: ${relinked} copies`);
+
+  await evaluate(`document.documentElement.dir = "ltr"`);
+  await wait(100);
+  const kept = await evaluate(`document.documentElement.getAttribute("dir")`);
+  check(kept === "rtl", `The root lost its direction when the page wrote its language's direction, as T3 Code 0.1.14 does: ${kept}`);
+  await evaluate("globalThis.__t3RtlLayout.set(false)");
+  await wait(300);
+  const given = await evaluate(`document.documentElement.getAttribute("dir")`);
+  check(given === "ltr", `Off did not give the page back the direction it wrote: ${given}`);
+
+  await evaluate(`document.documentElement.dir = "auto"`);
+  await evaluate(buildLayoutSource({ enabled: false }));
+  await wait(300);
+  const untouched = await evaluate(`document.documentElement.getAttribute("dir")`);
+  check(untouched === "auto", `A layout injected while off took the page's own direction: ${untouched}`);
+  await evaluate("globalThis.__t3RtlLayout.set(true)");
+  await wait(300);
+  await evaluate("globalThis.__t3RtlLayout.set(false)");
+  await wait(300);
+  const latest = await evaluate(`document.documentElement.getAttribute("dir")`);
+  check(latest === "auto", `Off gave back an older direction than the page had when the layout turned on: ${latest}`);
 }
 
 server.listen(0, "127.0.0.1", () => {
