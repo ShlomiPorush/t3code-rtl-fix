@@ -1711,11 +1711,13 @@ async function runSidebarTitleScrollChecks(sessionId) {
   const title = (id, dir, text) =>
     '<div id="' + id + '" data-sidebar-row="' + id + '" style="display: flex; width: 160px; padding: 4px"><span id="' + id + '-title" dir="' + dir + '" class="truncate" style="display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">' + text + "</span></div>";
   const fixture =
-    "<style>[data-t3-rtl-title-scroll] { transition-duration: 0.2s !important; transition-delay: 0s !important; }</style>" +
     title("rtl-row", "rtl", Array(6).fill(rtlText).join(" ")) +
     title("ltr-row", "ltr", "Personal deploy link the release of a public project") +
     title("short-row", "ltr", "Short");
   await send("Runtime.evaluate", { expression: "document.body.innerHTML = " + JSON.stringify(fixture) }, sessionId);
+  await send("Runtime.evaluate", {
+    expression: "for (const id of ['rtl-row', 'ltr-row']) { const t = document.getElementById(id + '-title'); document.getElementById(id).style.width = (t.scrollWidth - 30) + 'px'; }",
+  }, sessionId);
   await send("Runtime.evaluate", { expression: injectionSource }, sessionId);
   const centerOf = async (id) =>
     (await send("Runtime.evaluate", {
@@ -1734,7 +1736,7 @@ async function runSidebarTitleScrollChecks(sessionId) {
     const before = await state(id);
     await moveTo(await centerOf(id));
     const entered = await state(id);
-    await wait(400);
+    await wait(1300);
     const scrolled = await state(id);
     await moveTo({ x: 400, y: 400 });
     await wait(100);

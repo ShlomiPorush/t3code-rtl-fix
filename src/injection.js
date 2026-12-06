@@ -124,6 +124,7 @@ const SIDEBAR_ROW_SELECTOR = "[data-sidebar-row]";
 const SIDEBAR_TITLE_SELECTOR = '[dir][class~="truncate"]';
 const TITLE_SCROLL_MARKER = "data-t3-rtl-title-scroll";
 const TITLE_SCROLL_PIXELS_PER_SECOND = 50;
+const TITLE_SCROLL_DELAY_MS = 400;
 const COMPOSER_ROOT_SELECTOR = ".composer-tiptap";
 const COMPOSER_CHIP_SELECTOR = ".react-renderer";
 const COMPOSER_MARKER = "data-t3-rtl-composer";
@@ -365,6 +366,8 @@ function buildInjectionSource(css) {
   const sidebarTitleSelector = ${JSON.stringify(SIDEBAR_TITLE_SELECTOR)};
   const titleScrollMarker = ${JSON.stringify(TITLE_SCROLL_MARKER)};
   const titleScrollPixelsPerSecond = ${TITLE_SCROLL_PIXELS_PER_SECOND};
+  const titleScrollDelayMs = ${TITLE_SCROLL_DELAY_MS};
+  const titleScrollFrames = new WeakMap();
 
   const previousState = globalThis[stateKey];
   if (previousState?.observer) previousState.observer.disconnect();
@@ -720,18 +723,24 @@ function buildInjectionSource(css) {
   };
   const scrollTitle = (row) => {
     const title = row.querySelector(sidebarTitleSelector);
-    if (!title) return;
+    if (!title || title.hasAttribute(titleScrollMarker)) return;
     const hidden = title.scrollWidth - title.clientWidth;
     if (hidden <= 0) return;
-    title.style.setProperty("--t3-rtl-title-shift", \`\${-hidden}px\`);
-    title.style.setProperty("--t3-rtl-title-time", \`\${Math.max(1, hidden / titleScrollPixelsPerSecond)}s\`);
+    const towardEnd = getComputedStyle(title).direction === "rtl" ? -1 : 1;
+    const startsAt = performance.now() + titleScrollDelayMs;
+    const step = (now) => {
+      const shift = Math.min(hidden, Math.max(0, ((now - startsAt) * titleScrollPixelsPerSecond) / 1000));
+      title.scrollLeft = towardEnd * shift;
+      if (shift < hidden) titleScrollFrames.set(title, requestAnimationFrame(step));
+    };
     title.setAttribute(titleScrollMarker, "");
+    titleScrollFrames.set(title, requestAnimationFrame(step));
   };
   const resetTitle = (row) => {
     for (const title of row.querySelectorAll(\`[\${titleScrollMarker}]\`)) {
+      cancelAnimationFrame(titleScrollFrames.get(title));
       title.removeAttribute(titleScrollMarker);
-      title.style.removeProperty("--t3-rtl-title-shift");
-      title.style.removeProperty("--t3-rtl-title-time");
+      title.scrollLeft = 0;
     }
   };
 
