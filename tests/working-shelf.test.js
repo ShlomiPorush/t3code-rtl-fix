@@ -8,7 +8,7 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { URL_PATTERN, patchSidebarChunk, createWorkingShelfService } = require("../src/working-shelf");
 const { ROUTE_URL_PATTERN, patchHomeRoute } = require("../src/home-route");
-const { CARDS_MARKER, CARDS_URL_PATTERNS, ROW_EDITOR_MARKER, patchBoringCardRows, patchCardAlignment, patchSidebarPopups } = require("../src/sidebar-popups");
+const { CARDS_MARKER, CARDS_URL_PATTERNS, ROW_EDITOR_MARKER, patchBoringCardRows, patchCardAlignment, patchGrowingTopTitles, patchSidebarPopups } = require("../src/sidebar-popups");
 const { GROUPS_URL_PATTERN, patchHiddenProjectGroups, patchHiddenProjects } = require("../src/hidden-projects");
 const { patchCardRows, patchMainRows } = require("../src/pull-request-rows");
 
@@ -661,7 +661,9 @@ test("the installed T3 Code's sidebar code is recognized and stays valid", (t) =
   assert.equal(popups.source.split('getAttribute("data-t3-rtl-app")==="on"?`left`:`right`').length - 1, 5, "the settle buttons and the issue and pull request badges");
   const rows = patchMainRows(popups.source);
   assert.equal(rows.applied, true, `${chunk.name}: ${rows.problem}`);
-  const result = rows.source.includes(ROW_EDITOR_MARKER) ? patchBoringCardRows(rows.source) : { applied: true, source: rows.source };
+  const cards = rows.source.includes(ROW_EDITOR_MARKER) ? patchBoringCardRows(rows.source) : { applied: true, source: rows.source };
+  assert.equal(cards.applied, true, `${chunk.name}: ${cards.problem}`);
+  const result = rows.source.includes(ROW_EDITOR_MARKER) ? patchGrowingTopTitles(cards.source) : cards;
   assert.equal(result.applied, true, `${chunk.name}: ${result.problem}`);
   const setting = /function ([\w$]+)\(e\)\{return e\.sidebarWorkingShelfEnabled\}/.exec(result.source)[1].replace(/\$/g, "\\$");
   assert.match(result.source, new RegExp(`folderGroups:[\\w$]+(?:,[\\w$]+:[\\w$]+)*\\}=e,(?:[\\w$]+=[^,;{}()]*,)*?[\\w$]+=[\\w$]+\\(${setting}\\),`));

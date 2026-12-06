@@ -35,6 +35,7 @@ const {
   CARDS_URL_PATTERNS,
   ROW_EDITOR_MARKER,
   patchBoringCardRows,
+  patchGrowingTopTitles,
   patchCardAlignment,
   patchSidebarPopups,
 } = require("./sidebar-popups");
@@ -612,7 +613,10 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
       ...(isOn(wanted) ? [{ name: "sidebar", patch: (code) => patchSidebar(code, wanted), changed: "changed in the boring sidebar" }] : []),
       { name: "sidebar popup", patch: patchSidebarPopups, changed: "the sidebar's popups open toward the conversation" },
       ...(rowEditor
-        ? [{ name: "card row", patch: patchBoringCardRows, changed: "the boring sidebar shows its threads in the rows set in T3 Code's row editor" }]
+        ? [
+            { name: "card row", patch: patchBoringCardRows, changed: "the boring sidebar shows its threads in the rows set in T3 Code's row editor" },
+            { name: "growing title", patch: patchGrowingTopTitles, changed: "a wrapped title on the top line takes a second line only when it needs one" },
+          ]
         : []),
       { name: "issue row", patch: patchMainRows, changed: pullRequestRows },
       ...(hidden().length > 0
