@@ -360,10 +360,10 @@ div.pointer-events-none.leading-relaxed.text-placeholder > .ml-2 {
   margin-top: 0.5rem;
 }
 
-:root[data-t3-rtl-app="on"] [data-sidebar-row] > .contents:has(> :is([class~="group/unpin"], svg.lucide-pin)) > span[class~="grow-[100]"] {
-  flex: 0 1 auto;
+:root[data-t3-rtl-app="on"] [data-sidebar-row] > .contents:has(> :is([class~="group/unpin"], svg.lucide-pin)) > span[class~="shrink-0"]:first-child {
+  order: -2;
 }
 
 :root[data-t3-rtl-app="on"] [data-sidebar-row] > .contents > :is([class~="group/unpin"], svg.lucide-pin) {
-  margin-inline-end: auto;
+  order: -1;
 }
