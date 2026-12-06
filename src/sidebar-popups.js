@@ -41,42 +41,22 @@ function patchCardAlignment(source) {
   };
 }
 
-const WRAPPED_TITLE_MARKER = "`line-clamp-2 break-words whitespace-normal`:`truncate`";
+const ROW_EDITOR_MARKER = "`line-clamp-2 break-words whitespace-normal`:`truncate`";
+const FOLDER_ROW_KIND = new RegExp(`\\?${ID}\\?\`folder-multiline\`:\`folder\`:(?=${ID}===\`active\`)`, "g");
 
-function single(source, regex, label) {
-  const found = [...source.matchAll(new RegExp(regex.source, "g"))];
-  if (found.length !== 1) throw new Error(`${label}: ${found.length} matches`);
-  return found[0];
-}
-
-function patchWrappedTitles(source) {
-  try {
-    const setting = single(
-      source,
-      new RegExp(`(${ID})=(${ID})===\`card\`&&\\[\`top\`,\`middle\`,\`bottom\`\\]\\.some\\((${ID})=>(${ID})\\.layout\\[\\3\\]\\.some\\((${ID})\\)\\)`),
-      "wrapped title setting",
-    );
-    const [, cardWraps, variant, , props, isWrapped] = setting;
-    const wraps = single(source, new RegExp(`let (${ID})=${cardWraps.replace(/\$/g, "\\$")},`), "wrapped title")[1];
-    const title = single(source, new RegExp(`(${ID})\\?\`line-clamp-2 break-words whitespace-normal\`:\`truncate\``), "title lines");
-    if (title[1] !== wraps) throw new Error("title lines: not the wrapped title's");
-    const wrapsInFolderRows =
-      `(${wraps}||${variant}===\`folder\`&&[\`top\`,\`middle\`,\`bottom\`].some(t3RtlLine=>${props}.layout[t3RtlLine].some(${isWrapped})))`;
-    return {
-      applied: true,
-      source: source.slice(0, title.index) + wrapsInFolderRows + source.slice(title.index + wraps.length),
-    };
-  } catch (error) {
-    return { applied: false, source, problem: error.message };
-  }
+function patchBoringCardRows(source) {
+  const found = [...source.matchAll(FOLDER_ROW_KIND)];
+  if (found.length !== 1) return { applied: false, source, problem: `folder row kind: ${found.length} matches` };
+  const [match] = found;
+  return { applied: true, source: source.slice(0, match.index) + "?`card`:" + source.slice(match.index + match[0].length) };
 }
 
 module.exports = {
   CARDS_MARKER,
   CARDS_URL,
   CARDS_URL_PATTERNS,
-  WRAPPED_TITLE_MARKER,
+  ROW_EDITOR_MARKER,
+  patchBoringCardRows,
   patchCardAlignment,
   patchSidebarPopups,
-  patchWrappedTitles,
 };

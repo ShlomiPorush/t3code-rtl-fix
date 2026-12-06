@@ -305,9 +305,10 @@ there too:
   until it is done or needs you.
 - The Working section sits at the top of the sidebar, above Pinned. New thread
   drafts stay above it. Snoozed and Settled stay at the bottom.
-- Threads in the Working section are plain rows, like the rows in the project
-  folders, not the cards of T3 Code's own Working section. Each row starts with
-  its project's icon. Hover a row to see the project's name.
+- From T3 Code 0.1.14, threads in the Working section and in the project
+  folders show in the rows you set in T3 Code's sidebar row editor. In earlier
+  versions they are plain rows that start with the project's icon. Hover a row
+  to see the project's name.
 - A project folder whose only active thread is working hides until the thread
   returns, as T3 Code already does when a thread is snoozed or settled. A
   pinned project, or the project you filtered the sidebar to, stays.

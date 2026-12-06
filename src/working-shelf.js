@@ -33,10 +33,10 @@ const {
   CARDS_MARKER,
   CARDS_URL,
   CARDS_URL_PATTERNS,
-  WRAPPED_TITLE_MARKER,
+  ROW_EDITOR_MARKER,
+  patchBoringCardRows,
   patchCardAlignment,
   patchSidebarPopups,
-  patchWrappedTitles,
 } = require("./sidebar-popups");
 const { patchCardRows, patchMainRows } = require("./pull-request-rows");
 const { GROUPS_URL, GROUPS_URL_PATTERN, patchHiddenProjectGroups, patchHiddenProjects } = require("./hidden-projects");
@@ -610,8 +610,8 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
     return applySteps(text, [
       ...(isOn(wanted) ? [{ name: "sidebar", patch: (code) => patchSidebar(code, wanted), changed: "changed in the boring sidebar" }] : []),
       { name: "sidebar popup", patch: patchSidebarPopups, changed: "the sidebar's popups open toward the conversation" },
-      ...(text.includes(WRAPPED_TITLE_MARKER)
-        ? [{ name: "wrapped title", patch: patchWrappedTitles, changed: "long thread titles wrap in the boring sidebar when T3 Code's rows wrap them" }]
+      ...(text.includes(ROW_EDITOR_MARKER)
+        ? [{ name: "card row", patch: patchBoringCardRows, changed: "the boring sidebar shows its threads in the rows set in T3 Code's row editor" }]
         : []),
       { name: "issue row", patch: patchMainRows, changed: pullRequestRows },
       ...(hidden().length > 0

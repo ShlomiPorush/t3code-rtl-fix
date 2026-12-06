@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { CARDS_URL, CARDS_URL_PATTERNS, WRAPPED_TITLE_MARKER, patchCardAlignment, patchSidebarPopups, patchWrappedTitles } = require("../src/sidebar-popups");
+const { CARDS_URL, CARDS_URL_PATTERNS, patchBoringCardRows, patchCardAlignment, patchSidebarPopups } = require("../src/sidebar-popups");
 
 const POPUPS = [
   "function sidebarPopupSides(n,$,xt,pv,iv,jV,Qn,Pt,Yt){return[",
@@ -87,36 +87,31 @@ test("the card script's address matches the pattern the browser watches", () => 
   assert.ok(!CARDS_URL.test("t3code://app/assets/main-GgskcymW.js"));
 });
 
-const ROW =
-  "function rowTitle(e,w,t){let qt;t[139]!==e.layout||t[140]!==w?(qt=w===`card`&&[`top`,`middle`,`bottom`].some(t=>e.layout[t].some(nB)),t[139]=e.layout,t[140]=w,t[141]=qt):qt=t[141];" +
-  "let Jt=qt,Yt=1;return(Jt?`line-clamp-2 break-words whitespace-normal`:`truncate`)}" +
-  "function nB(e){return e.id===`title`&&e.form===`wrap`}";
-const titleIn = (source, variant, form) => {
-  const line = [{ id: "title", form }];
-  return new Function(`${source}\nreturn rowTitle;`)()({ layout: { top: [], middle: line, bottom: [] } }, variant, []);
-};
+const ROW_KIND = "function rowKind(n,t,oe){let r=1,a=n?oe?`folder-multiline`:`folder`:t===`active`||t===`pinned`||t===`working`?`card`:`slim`;return a}";
+const SHELF_ROW_KIND =
+  "function rowKind(n,t,oe){let r=1,a=n||(()=>{try{return t3RtlFixHasFolders$===!0}catch{return!1}})()&&(t===`working`||t===`done`||t===`pinned`)?oe?`folder-multiline`:`folder`:t===`active`||t===`pinned`||t===`working`?`card`:`slim`;return a}";
+const kindIn = (source) => new Function(`${source}\nreturn rowKind;`)();
 
-test("when T3 Code's rows wrap a long title, the boring sidebar's one-line rows wrap it too, and its two-line and slim rows keep one line", () => {
-  const result = patchWrappedTitles(ROW);
-  assert.equal(result.applied, true, result.problem);
-  assert.ok(ROW.includes(WRAPPED_TITLE_MARKER));
-  const wrapped = "line-clamp-2 break-words whitespace-normal";
-  for (const variant of ["card", "folder", "folder-multiline"]) {
-    assert.equal(titleIn(ROW, variant, "wrap"), variant === "card" ? wrapped : "truncate", `T3 Code's own ${variant} row`);
-    assert.equal(titleIn(result.source, variant, "wrap"), variant === "folder-multiline" ? "truncate" : wrapped, variant);
-    assert.equal(titleIn(result.source, variant, null), "truncate", `${variant} without wrapping`);
+test("the boring sidebar's folders show T3 Code's card rows, with or without its multiline rows, and the other rows keep their kind", () => {
+  for (const code of [ROW_KIND, SHELF_ROW_KIND]) {
+    const result = patchBoringCardRows(code);
+    assert.equal(result.applied, true, result.problem);
+    const kind = kindIn(result.source);
+    assert.equal(kind(true, "folder", false), "card");
+    assert.equal(kind(true, "folder", true), "card");
+    assert.equal(kind(false, "active", false), "card");
+    assert.equal(kind(false, "settled", true), "slim");
+    assert.equal(kindIn(code)(true, "folder", false), "folder");
   }
-  assert.equal(titleIn(result.source, "slim", "wrap"), "truncate");
 });
 
-test("the title lines are changed only where every site is found exactly once", () => {
+test("the row kind is changed only where it is found exactly once", () => {
   for (const code of [
-    ROW.replace("let Jt=qt,", "let Jt=qt;"),
-    ROW.replace("(Jt?`line-clamp-2", "(Kt?`line-clamp-2"),
-    ROW.replace("qt=w===`card`", "qt=w===`slim`"),
-    ROW + ROW,
+    ROW_KIND.replace("t===`active`||", "t===`pinned`||"),
+    ROW_KIND.replace("`folder-multiline`", "`folder-tall`"),
+    ROW_KIND + ROW_KIND,
   ]) {
-    const result = patchWrappedTitles(code);
+    const result = patchBoringCardRows(code);
     assert.equal(result.applied, false);
     assert.equal(result.source, code);
   }
