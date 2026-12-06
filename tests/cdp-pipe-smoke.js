@@ -1711,6 +1711,7 @@ async function runSidebarTitleScrollChecks(sessionId) {
   const title = (id, dir, text) =>
     '<div id="' + id + '" data-sidebar-row="' + id + '" style="display: flex; width: 160px; padding: 4px"><span id="' + id + '-title" dir="' + dir + '" class="truncate" style="display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">' + text + "</span></div>";
   const fixture =
+    "<style>[data-t3-rtl-title-scroll] { transition-duration: 0.2s !important; transition-delay: 0s !important; }</style>" +
     title("rtl-row", "rtl", Array(6).fill(rtlText).join(" ")) +
     title("ltr-row", "ltr", "Personal deploy link the release of a public project") +
     title("short-row", "ltr", "Short");
@@ -1732,13 +1733,8 @@ async function runSidebarTitleScrollChecks(sessionId) {
   for (const id of ["rtl-row", "ltr-row", "short-row"]) {
     const before = await state(id);
     await moveTo(await centerOf(id));
-    await wait(100);
     const entered = await state(id);
-    const fullScroll = (await send("Runtime.evaluate", {
-      expression: "parseFloat(getComputedStyle(document.getElementById(" + JSON.stringify(id + "-title") + ")).getPropertyValue('--t3-rtl-title-time') || '0') * 1000 + 600",
-      returnByValue: true,
-    }, sessionId)).result.value;
-    await wait(fullScroll);
+    await wait(400);
     const scrolled = await state(id);
     await moveTo({ x: 400, y: 400 });
     await wait(100);
