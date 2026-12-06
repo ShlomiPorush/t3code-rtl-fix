@@ -60,11 +60,11 @@ function patchWrappedTitles(source) {
     const wraps = single(source, new RegExp(`let (${ID})=${cardWraps.replace(/\$/g, "\\$")},`), "wrapped title")[1];
     const title = single(source, new RegExp(`(${ID})\\?\`line-clamp-2 break-words whitespace-normal\`:\`truncate\``), "title lines");
     if (title[1] !== wraps) throw new Error("title lines: not the wrapped title's");
-    const wrapsInEveryRow =
-      `(${wraps}||${variant}!==\`slim\`&&[\`top\`,\`middle\`,\`bottom\`].some(t3RtlLine=>${props}.layout[t3RtlLine].some(${isWrapped})))`;
+    const wrapsInFolderRows =
+      `(${wraps}||${variant}===\`folder\`&&[\`top\`,\`middle\`,\`bottom\`].some(t3RtlLine=>${props}.layout[t3RtlLine].some(${isWrapped})))`;
     return {
       applied: true,
-      source: source.slice(0, title.index) + wrapsInEveryRow + source.slice(title.index + wraps.length),
+      source: source.slice(0, title.index) + wrapsInFolderRows + source.slice(title.index + wraps.length),
     };
   } catch (error) {
     return { applied: false, source, problem: error.message };

@@ -611,7 +611,7 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
       ...(isOn(wanted) ? [{ name: "sidebar", patch: (code) => patchSidebar(code, wanted), changed: "changed in the boring sidebar" }] : []),
       { name: "sidebar popup", patch: patchSidebarPopups, changed: "the sidebar's popups open toward the conversation" },
       ...(text.includes(WRAPPED_TITLE_MARKER)
-        ? [{ name: "wrapped title", patch: patchWrappedTitles, changed: "long thread titles wrap in every sidebar row when T3 Code's rows wrap them" }]
+        ? [{ name: "wrapped title", patch: patchWrappedTitles, changed: "long thread titles wrap in the boring sidebar when T3 Code's rows wrap them" }]
         : []),
       { name: "issue row", patch: patchMainRows, changed: pullRequestRows },
       ...(hidden().length > 0

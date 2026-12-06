@@ -96,14 +96,14 @@ const titleIn = (source, variant, form) => {
   return new Function(`${source}\nreturn rowTitle;`)()({ layout: { top: [], middle: line, bottom: [] } }, variant, []);
 };
 
-test("when T3 Code's rows wrap a long title, the boring sidebar's rows wrap it too, and slim rows keep one line", () => {
+test("when T3 Code's rows wrap a long title, the boring sidebar's one-line rows wrap it too, and its two-line and slim rows keep one line", () => {
   const result = patchWrappedTitles(ROW);
   assert.equal(result.applied, true, result.problem);
   assert.ok(ROW.includes(WRAPPED_TITLE_MARKER));
   const wrapped = "line-clamp-2 break-words whitespace-normal";
   for (const variant of ["card", "folder", "folder-multiline"]) {
     assert.equal(titleIn(ROW, variant, "wrap"), variant === "card" ? wrapped : "truncate", `T3 Code's own ${variant} row`);
-    assert.equal(titleIn(result.source, variant, "wrap"), wrapped, variant);
+    assert.equal(titleIn(result.source, variant, "wrap"), variant === "folder-multiline" ? "truncate" : wrapped, variant);
     assert.equal(titleIn(result.source, variant, null), "truncate", `${variant} without wrapping`);
   }
   assert.equal(titleIn(result.source, "slim", "wrap"), "truncate");
