@@ -663,7 +663,7 @@ test("the installed T3 Code's sidebar code is recognized and stays valid", (t) =
   assert.equal(rows.applied, true, `${chunk.name}: ${rows.problem}`);
   const titles = rows.source.includes(WRAPPED_TITLE_MARKER) ? patchWrappedTitles(rows.source) : { applied: true, source: rows.source };
   assert.equal(titles.applied, true, `${chunk.name}: ${titles.problem}`);
-  const result = { ...shelf, source: titles.source };
+  const result = titles;
   const setting = /function ([\w$]+)\(e\)\{return e\.sidebarWorkingShelfEnabled\}/.exec(result.source)[1].replace(/\$/g, "\\$");
   assert.match(result.source, new RegExp(`folderGroups:[\\w$]+(?:,[\\w$]+:[\\w$]+)*\\}=e,(?:[\\w$]+=[^,;{}()]*,)*?[\\w$]+=[\\w$]+\\(${setting}\\),`));
   assert.equal((result.source.match(/t3RtlFixHasFolders\$/g) || []).length, 7, "the flag is set once and read at the six added places");
