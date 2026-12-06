@@ -856,7 +856,7 @@ test("the boring sidebar's folders show card rows only in a T3 Code with the row
   assert.doesNotMatch(withoutEditor.logs, /card row|row editor/);
   assert.match(withoutEditor.body, /`folder-multiline`:`folder`:/);
 
-  const editor = `\nlet x=Jt?${ROW_EDITOR_MARKER}`;
+  const editor = `\nlet x=e.${ROW_EDITOR_MARKER};`;
   const withEditor = await serve(`${FIXTURE}\n${POPUP}${editor}`);
   assert.match(withEditor.logs, /rows set in T3 Code's row editor/);
   assert.doesNotMatch(withEditor.body, /`folder-multiline`:`folder`:/);

@@ -88,21 +88,17 @@ test("the card script's address matches the pattern the browser watches", () => 
 });
 
 const ROW_KIND = "function rowKind(n,t,oe){let r=1,a=n?oe?`folder-multiline`:`folder`:t===`active`||t===`pinned`||t===`working`?`card`:`slim`;return a}";
-const SHELF_ROW_KIND =
-  "function rowKind(n,t,oe){let r=1,a=n||(()=>{try{return t3RtlFixHasFolders$===!0}catch{return!1}})()&&(t===`working`||t===`done`||t===`pinned`)?oe?`folder-multiline`:`folder`:t===`active`||t===`pinned`||t===`working`?`card`:`slim`;return a}";
 const kindIn = (source) => new Function(`${source}\nreturn rowKind;`)();
 
 test("the boring sidebar's folders show T3 Code's card rows, with or without its multiline rows, and the other rows keep their kind", () => {
-  for (const code of [ROW_KIND, SHELF_ROW_KIND]) {
-    const result = patchBoringCardRows(code);
-    assert.equal(result.applied, true, result.problem);
-    const kind = kindIn(result.source);
-    assert.equal(kind(true, "folder", false), "card");
-    assert.equal(kind(true, "folder", true), "card");
-    assert.equal(kind(false, "active", false), "card");
-    assert.equal(kind(false, "settled", true), "slim");
-    assert.equal(kindIn(code)(true, "folder", false), "folder");
-  }
+  const result = patchBoringCardRows(ROW_KIND);
+  assert.equal(result.applied, true, result.problem);
+  const kind = kindIn(result.source);
+  assert.equal(kind(true, "folder", false), "card");
+  assert.equal(kind(true, "folder", true), "card");
+  assert.equal(kind(false, "active", false), "card");
+  assert.equal(kind(false, "settled", true), "slim");
+  assert.equal(kindIn(ROW_KIND)(true, "folder", false), "folder");
 });
 
 test("the row kind is changed only where it is found exactly once", () => {

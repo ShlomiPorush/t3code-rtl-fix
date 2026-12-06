@@ -41,7 +41,7 @@ function patchCardAlignment(source) {
   };
 }
 
-const ROW_EDITOR_MARKER = "`line-clamp-2 break-words whitespace-normal`:`truncate`";
+const ROW_EDITOR_MARKER = "sidebarRowLayout";
 const FOLDER_ROW_KIND = new RegExp(`\\?${ID}\\?\`folder-multiline\`:\`folder\`:(?=${ID}===\`active\`)`, "g");
 
 function patchBoringCardRows(source) {

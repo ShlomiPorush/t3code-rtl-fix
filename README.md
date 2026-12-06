@@ -307,8 +307,8 @@ there too:
   drafts stay above it. Snoozed and Settled stay at the bottom.
 - From T3 Code 0.1.14, threads in the Working section and in the project
   folders show in the rows you set in T3 Code's sidebar row editor. In earlier
-  versions they are plain rows that start with the project's icon. Hover a row
-  to see the project's name.
+  versions, threads in the Working section are plain rows that start with their
+  project's icon. Hover a row to see the project's name.
 - A project folder whose only active thread is working hides until the thread
   returns, as T3 Code already does when a thread is snoozed or settled. A
   pinned project, or the project you filtered the sidebar to, stays.
