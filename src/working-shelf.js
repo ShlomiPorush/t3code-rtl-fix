@@ -29,7 +29,16 @@
 // This module has no side effects when it is loaded, so tests can use it.
 
 const { ROUTE_URL, ROUTE_URL_PATTERN, patchHomeRoute } = require("./home-route");
-const { CARDS_MARKER, CARDS_URL, CARDS_URL_PATTERNS, patchCardAlignment, patchSidebarPopups } = require("./sidebar-popups");
+const {
+  CARDS_MARKER,
+  CARDS_URL,
+  CARDS_URL_PATTERNS,
+  ROW_EDITOR_MARKER,
+  patchBoringCardRows,
+  patchGrowingTopTitles,
+  patchCardAlignment,
+  patchSidebarPopups,
+} = require("./sidebar-popups");
 const { patchCardRows, patchMainRows } = require("./pull-request-rows");
 const { GROUPS_URL, GROUPS_URL_PATTERN, patchHiddenProjectGroups, patchHiddenProjects } = require("./hidden-projects");
 
@@ -598,10 +607,17 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
   }
   const pullRequestRows = "the pull request cards show their rows like the issue cards";
   function patchMain(text) {
-    const wanted = sections();
+    const rowEditor = text.includes(ROW_EDITOR_MARKER);
+    const wanted = rowEditor ? { ...sections(), pinned: false } : sections();
     return applySteps(text, [
       ...(isOn(wanted) ? [{ name: "sidebar", patch: (code) => patchSidebar(code, wanted), changed: "changed in the boring sidebar" }] : []),
       { name: "sidebar popup", patch: patchSidebarPopups, changed: "the sidebar's popups open toward the conversation" },
+      ...(rowEditor
+        ? [
+            { name: "card row", patch: patchBoringCardRows, changed: "the boring sidebar shows its threads in the rows set in T3 Code's row editor" },
+            { name: "growing title", patch: patchGrowingTopTitles, changed: "a wrapped title on the top line takes a second line only when it needs one" },
+          ]
+        : []),
       { name: "issue row", patch: patchMainRows, changed: pullRequestRows },
       ...(hidden().length > 0
         ? [{ name: "hidden projects", patch: (code) => patchHiddenProjects(code, hidden()), changed: "the hidden projects left the sidebar" }]

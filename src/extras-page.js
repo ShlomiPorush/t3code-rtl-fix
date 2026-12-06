@@ -1054,7 +1054,7 @@ function pageMain(config) {
     ));
     card.appendChild(settingRow(
       "Plain pinned threads in the boring sidebar",
-      "Show pinned threads as rows, like the threads in the project folders, instead of cards. A change reloads the window. Running sessions keep running.",
+      "Show pinned threads as rows, like the threads in the project folders, instead of cards. From T3 Code 0.1.14, every thread in the boring sidebar follows the sidebar row editor, so this has no effect there. A change reloads the window. Running sessions keep running.",
       sw(settings.boringPlainPinned === true, locked, "Plain pinned threads in the boring sidebar", function (value) {
         change({ type: "set", key: "boringPlainPinned", value: value });
       }),

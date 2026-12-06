@@ -8,7 +8,7 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { URL_PATTERN, patchSidebarChunk, createWorkingShelfService } = require("../src/working-shelf");
 const { ROUTE_URL_PATTERN, patchHomeRoute } = require("../src/home-route");
-const { CARDS_MARKER, CARDS_URL_PATTERNS, patchCardAlignment, patchSidebarPopups } = require("../src/sidebar-popups");
+const { CARDS_MARKER, CARDS_URL_PATTERNS, ROW_EDITOR_MARKER, patchBoringCardRows, patchCardAlignment, patchGrowingTopTitles, patchSidebarPopups } = require("../src/sidebar-popups");
 const { GROUPS_URL_PATTERN, patchHiddenProjectGroups, patchHiddenProjects } = require("../src/hidden-projects");
 const { patchCardRows, patchMainRows } = require("../src/pull-request-rows");
 
@@ -661,7 +661,10 @@ test("the installed T3 Code's sidebar code is recognized and stays valid", (t) =
   assert.equal(popups.source.split('getAttribute("data-t3-rtl-app")==="on"?`left`:`right`').length - 1, 5, "the settle buttons and the issue and pull request badges");
   const rows = patchMainRows(popups.source);
   assert.equal(rows.applied, true, `${chunk.name}: ${rows.problem}`);
-  const result = { ...shelf, source: rows.source };
+  const cards = rows.source.includes(ROW_EDITOR_MARKER) ? patchBoringCardRows(rows.source) : { applied: true, source: rows.source };
+  assert.equal(cards.applied, true, `${chunk.name}: ${cards.problem}`);
+  const result = rows.source.includes(ROW_EDITOR_MARKER) ? patchGrowingTopTitles(cards.source) : cards;
+  assert.equal(result.applied, true, `${chunk.name}: ${result.problem}`);
   const setting = /function ([\w$]+)\(e\)\{return e\.sidebarWorkingShelfEnabled\}/.exec(result.source)[1].replace(/\$/g, "\\$");
   assert.match(result.source, new RegExp(`folderGroups:[\\w$]+(?:,[\\w$]+:[\\w$]+)*\\}=e,(?:[\\w$]+=[^,;{}()]*,)*?[\\w$]+=[\\w$]+\\(${setting}\\),`));
   assert.equal((result.source.match(/t3RtlFixHasFolders\$/g) || []).length, 7, "the flag is set once and read at the six added places");
@@ -843,6 +846,31 @@ test("when only Done is not recognized, Working is still shown, and the log says
 const POPUP = "function popup(n,$,xt){return(0,$.jsx)(xt,{side:`right`,render:(0,$.jsx)(`button`,{type:`button`,\"aria-label\":n(`Settle thread`)})})}";
 const OFF = { working: false, done: false };
 const decode = (body) => Buffer.from(body, "base64").toString("utf8");
+
+test("the boring sidebar's folders show card rows only in a T3 Code with the row editor, and code that is not recognized is only logged", async () => {
+  const serve = async (body, wanted = WORKING) => {
+    const connection = fakeConnection({ body });
+    const logs = [];
+    await createWorkingShelfService({ send: connection.send, sections: () => wanted, log: (m) => logs.push(m) }).handlePaused(paused());
+    return { body: decode(connection.calls.at(-1).params.body), logs: logs.join("\n") };
+  };
+  const withoutEditor = await serve(`${FIXTURE}\n${POPUP}`);
+  assert.doesNotMatch(withoutEditor.logs, /card row|row editor/);
+  assert.match(withoutEditor.body, /`folder-multiline`:`folder`:/);
+
+  const editor = `\nlet x=e.${ROW_EDITOR_MARKER};`;
+  const withEditor = await serve(`${FIXTURE}\n${POPUP}${editor}`);
+  assert.match(withEditor.logs, /rows set in T3 Code's row editor/);
+  assert.doesNotMatch(withEditor.body, /`folder-multiline`:`folder`:/);
+
+  const pinnedWithEditor = await serve(`${FIXTURE}\n${POPUP}${editor}`, PINNED);
+  assert.doesNotMatch(pinnedWithEditor.logs, /changed in the boring sidebar/);
+  assert.match((await serve(`${FIXTURE}\n${POPUP}`, PINNED)).logs, /changed in the boring sidebar/);
+
+  const unrecognized = await serve(`${FIXTURE.replace("`folder-multiline`:`folder`:", "`folder-tall`:`folder`:")}\n${POPUP}${editor}`);
+  assert.match(unrecognized.logs, /card row code was not recognized/);
+  assert.match(unrecognized.logs, /popups open toward the conversation/);
+});
 
 test("the sidebar's popups are changed, with or without the boring sidebar", async () => {
   const body = `${FIXTURE}\n${POPUP}`;

@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { CARDS_URL, CARDS_URL_PATTERNS, patchCardAlignment, patchSidebarPopups } = require("../src/sidebar-popups");
+const { CARDS_URL, CARDS_URL_PATTERNS, patchBoringCardRows, patchCardAlignment, patchGrowingTopTitles, patchSidebarPopups } = require("../src/sidebar-popups");
 
 const POPUPS = [
   "function sidebarPopupSides(n,$,xt,pv,iv,jV,Qn,Pt,Yt){return[",
@@ -85,4 +85,59 @@ test("the card script's address matches the pattern the browser watches", () => 
   assert.ok(CARDS_URL.test("t3code://app/assets/issues-7LMblbKf.js"));
   assert.ok(!CARDS_URL.test("t3code://app/assets/issues-a/evil.js"));
   assert.ok(!CARDS_URL.test("t3code://app/assets/main-GgskcymW.js"));
+});
+
+const ROW_KIND = "function rowKind(n,t,oe){let r=1,a=n?oe?`folder-multiline`:`folder`:t===`active`||t===`pinned`||t===`working`?`card`:`slim`;return a}";
+const kindIn = (source) => new Function(`${source}\nreturn rowKind;`)();
+
+test("the boring sidebar's folders show T3 Code's card rows, with or without its multiline rows, and the other rows keep their kind", () => {
+  const result = patchBoringCardRows(ROW_KIND);
+  assert.equal(result.applied, true, result.problem);
+  const kind = kindIn(result.source);
+  assert.equal(kind(true, "folder", false), "card");
+  assert.equal(kind(true, "folder", true), "card");
+  assert.equal(kind(false, "active", false), "card");
+  assert.equal(kind(false, "settled", true), "slim");
+  assert.equal(kindIn(ROW_KIND)(true, "folder", false), "folder");
+});
+
+test("the row kind is changed only where it is found exactly once", () => {
+  for (const code of [
+    ROW_KIND.replace("t===`active`||", "t===`pinned`||"),
+    ROW_KIND.replace("`folder-multiline`", "`folder-tall`"),
+    ROW_KIND + ROW_KIND,
+  ]) {
+    const result = patchBoringCardRows(code);
+    assert.equal(result.applied, false);
+    assert.equal(result.source, code);
+  }
+});
+
+const CARD_LINES =
+  "function cardLines(Jt,e,$n){let er=Jt&&$n!==`top`&&e.layout.keepLines.length===0,tr=1,Pr=Jt&&$n===`top`?`h-10 items-start`:`h-5 items-center`;return[er,Pr]}";
+const linesIn = (source) => new Function(`${source}\nreturn cardLines;`)();
+
+test("a wrapped title on the top line grows its row only when it needs a second line, unless the row keeps its lines", () => {
+  const result = patchGrowingTopTitles(CARD_LINES);
+  assert.equal(result.applied, true, result.problem);
+  const lines = linesIn(result.source);
+  const free = { layout: { keepLines: [] } };
+  const kept = { layout: { keepLines: ["bottom"] } };
+  assert.deepEqual(linesIn(CARD_LINES)(true, free, "top"), [false, "h-10 items-start"]);
+  assert.deepEqual(lines(true, free, "top"), [true, "min-h-5 items-start"]);
+  assert.deepEqual(lines(true, kept, "top"), [false, "h-10 items-start"]);
+  assert.deepEqual(lines(true, free, "middle"), [true, "h-5 items-center"]);
+  assert.deepEqual(lines(false, free, "top"), [false, "h-5 items-center"]);
+});
+
+test("the top title line is changed only where both sites are found exactly once", () => {
+  for (const code of [
+    CARD_LINES.replace("$n!==`top`&&", ""),
+    CARD_LINES.replace("Pr=Jt&&$n===`top`", "Pr=Kt&&$n===`top`"),
+    CARD_LINES + CARD_LINES,
+  ]) {
+    const result = patchGrowingTopTitles(code);
+    assert.equal(result.applied, false);
+    assert.equal(result.source, code);
+  }
 });

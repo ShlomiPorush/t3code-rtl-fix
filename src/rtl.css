@@ -367,3 +367,11 @@ div.pointer-events-none.leading-relaxed.text-placeholder > .ml-2 {
 :root[data-t3-rtl-app="on"] [data-sidebar-row] > .contents > :is([class~="group/unpin"], svg.lucide-pin) {
   order: -1;
 }
+
+[data-sidebar-row] [data-t3-rtl-title-scroll] {
+  text-overflow: clip;
+}
+
+[data-sidebar="content"]:has([data-testid="sidebar-project-folder"]) li[data-thread-item]:has(> [data-testid="sidebar-row-card"]) {
+  padding-block: 0;
+}

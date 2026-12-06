@@ -41,4 +41,41 @@ function patchCardAlignment(source) {
   };
 }
 
-module.exports = { CARDS_MARKER, CARDS_URL, CARDS_URL_PATTERNS, patchCardAlignment, patchSidebarPopups };
+const ROW_EDITOR_MARKER = "sidebarRowLayout";
+const FOLDER_ROW_KIND = new RegExp(`\\?${ID}\\?\`folder-multiline\`:\`folder\`:(?=${ID}===\`active\`)`, "g");
+
+function patchBoringCardRows(source) {
+  const found = [...source.matchAll(FOLDER_ROW_KIND)];
+  if (found.length !== 1) return { applied: false, source, problem: `folder row kind: ${found.length} matches` };
+  const [match] = found;
+  return { applied: true, source: source.slice(0, match.index) + "?`card`:" + source.slice(match.index + match[0].length) };
+}
+
+function patchGrowingTopTitles(source) {
+  const grows = [...source.matchAll(new RegExp(`(${ID})=(${ID})&&(${ID})!==\`top\`&&(${ID})\\.layout\\.keepLines\\.length===0`, "g"))];
+  if (grows.length !== 1) return { applied: false, source, problem: `growing title: ${grows.length} matches` };
+  const [grow] = grows;
+  const [, grown, wraps, titleLine, props] = grow;
+  const lineRegex = new RegExp(`${wraps.replace(/\$/g, "\\$")}&&${titleLine.replace(/\$/g, "\\$")}===\`top\`\\?\`h-10 items-start\`:`, "g");
+  const lines = [...source.matchAll(lineRegex)];
+  if (lines.length !== 1) return { applied: false, source, problem: `top title line: ${lines.length} matches` };
+  const [line] = lines;
+  const edits = [
+    { at: grow.index, length: grow[0].length, text: `${grown}=${wraps}&&${props}.layout.keepLines.length===0` },
+    { at: line.index, length: line[0].length, text: `${wraps}&&${titleLine}===\`top\`?${grown}?\`min-h-5 items-start\`:\`h-10 items-start\`:` },
+  ].sort((a, b) => b.at - a.at);
+  let patched = source;
+  for (const edit of edits) patched = patched.slice(0, edit.at) + edit.text + patched.slice(edit.at + edit.length);
+  return { applied: true, source: patched };
+}
+
+module.exports = {
+  CARDS_MARKER,
+  CARDS_URL,
+  CARDS_URL_PATTERNS,
+  ROW_EDITOR_MARKER,
+  patchBoringCardRows,
+  patchGrowingTopTitles,
+  patchCardAlignment,
+  patchSidebarPopups,
+};
