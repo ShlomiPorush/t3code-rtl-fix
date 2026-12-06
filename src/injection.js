@@ -722,7 +722,7 @@ function buildInjectionSource(css) {
     const title = row.querySelector(sidebarTitleSelector);
     if (!title) return;
     const hidden = title.scrollWidth - title.clientWidth;
-    if (hidden < 2) return;
+    if (hidden <= 0) return;
     title.style.setProperty("--t3-rtl-title-shift", \`\${-hidden}px\`);
     title.style.setProperty("--t3-rtl-title-time", \`\${Math.max(1, hidden / titleScrollPixelsPerSecond)}s\`);
     title.setAttribute(titleScrollMarker, "");
