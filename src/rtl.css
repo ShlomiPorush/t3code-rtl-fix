@@ -373,3 +373,7 @@ div.pointer-events-none.leading-relaxed.text-placeholder > .ml-2 {
   text-indent: var(--t3-rtl-title-shift);
   transition: text-indent var(--t3-rtl-title-time) linear 0.4s;
 }
+
+[data-sidebar="content"]:has([data-testid="sidebar-project-folder"]) li[data-thread-item]:has(> [data-testid="sidebar-row-card"]) {
+  padding-block: 0;
+}
