@@ -353,11 +353,19 @@ div.pointer-events-none.leading-relaxed.text-placeholder > .ml-2 {
   direction: rtl;
 }
 
-/* Plain pinned rows need a gap after the Working and Done sections, like the
-   project folders have, or they look like the last rows of the section. */
 :is([data-thread-item], [data-testid="sidebar-working-header"], [data-testid="sidebar-done-header"])
-  + [data-testid="sidebar-pinned-header"]:has(+ [data-thread-item] [data-sidebar-parent="shelf:pinned"]) {
+  + [data-testid="sidebar-pinned-header"]:has(+ [data-thread-item] [data-sidebar-row]:not([data-sidebar-parent^="folder:"])) {
   margin-top: 0.5rem;
+}
+
+:is([data-thread-item], [data-testid="sidebar-working-header"], [data-testid="sidebar-done-header"])
+  + [data-testid="sidebar-pinned-header"]:has(+ [data-thread-item] [data-sidebar-row]:not([data-sidebar-parent^="folder:"])):not(:has(.sidebar-drag-boundary-label))::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0.5rem;
+  top: -0.25rem;
+  height: 1px;
+  background-color: color-mix(in oklab, var(--contrast-sidebar-foreground) 25%, transparent);
 }
 
 :root[data-t3-rtl-app="on"] [data-sidebar-row] > .contents:has(> :is([class~="group/unpin"], svg.lucide-pin)) > span[class~="shrink-0"]:first-child {

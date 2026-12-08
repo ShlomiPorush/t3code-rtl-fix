@@ -455,6 +455,7 @@ test("a thread that waits for input is in the section until it is answered, abov
   assert.equal(shown.header.count, 4);
   assert.equal(shown.sections.i, "done");
   assert.deepEqual(sidebar.show(threads, { open: "i" }).keys, shown.keys, "opened");
+  assert.equal(sidebar.show(threads, { open: "i" }).header.count, 4, "still counted while open");
   assert.deepEqual(sidebar.show(threads, { open: "a" }).keys, shown.keys, "left unanswered");
   assert.deepEqual(sidebar.show([input("k")], { open: "k" }).keys, ["k", "p1"], "asked while open");
   assert.equal(sidebar.show([input("k", { status: "working" })], { open: "k" }).header, undefined, "answered");
@@ -466,7 +467,10 @@ test("a thread opened from Done stays until it is left, and one that finishes wh
   const aRead = [ended("a", "01", { lastVisitedAt: READ }), ended("b", "02")];
   assert.deepEqual(sidebar.show(unread).keys, ["b", "a", "p1"]);
   assert.deepEqual(sidebar.show(unread, { open: "a" }).keys, ["b", "a", "p1"], "opened");
-  assert.deepEqual(sidebar.show(aRead, { open: "a" }).keys, ["b", "a", "p1"], "read");
+  const readOpen = sidebar.show(aRead, { open: "a" });
+  assert.deepEqual(readOpen.keys, ["b", "a", "p1"], "read");
+  assert.equal(readOpen.header.count, 1, "the open thread is not counted");
+  assert.equal(sidebar.show([ended("a", "01", { lastVisitedAt: READ })], { open: "a" }).header.count, 0, "only the open thread");
   sidebar.draw(aRead, { open: "b" });
   sidebar.abandon();
   assert.deepEqual(sidebar.show(aRead, { open: "a" }).keys, ["b", "a", "p1"], "a render that did not commit changes nothing");

@@ -117,7 +117,8 @@ function doneHook({ status, unread, lastVisited, visits }) {
     `done=[...threads.filter(e=>${status}(e)==="input"),...finished];` +
     "react.useLayoutEffect(()=>{kept.current=new Set(done.map(keyOf))});" +
     "const rows=expanded?done:done.filter(e=>keyOf(e)===openKey);" +
-    "return{threads:done,rows,expanded,toggle:()=>setExpanded(e=>!e),items:done.length===0?[]:" +
+    `const count=done.filter(e=>keyOf(e)!==openKey||${status}(e)==="input").length;` +
+    "return{threads:done,count,rows,expanded,toggle:()=>setExpanded(e=>!e),items:done.length===0?[]:" +
     '[{kind:"marker",marker:"done-header"},...rows.map(e=>({kind:"thread",key:keyOf(e),section:"done"}))]}}'
   );
 }
@@ -239,7 +240,7 @@ function doneListSites(source, { folderList, from, doneLabel }) {
         end: header.match.index,
         text:
           `case\`done-header\`:${list}.push((0,${jsx}.jsx)(${component},{marker:\`done-header\`,` +
-          `label:${translate}(${doneLabel}),count:${DONE}.threads.length,` +
+          `label:${translate}(${doneLabel}),count:${DONE}.count,` +
           `toggle:{expanded:${DONE}.expanded,onToggle:${DONE}.toggle}},\`done-shelf-header\`));break ${block};`,
       },
       { start: shelfEnd, end: shelfEnd, text: "e.marker===`done-header`?`done`:" },
