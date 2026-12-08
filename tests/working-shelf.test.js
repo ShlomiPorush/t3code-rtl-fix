@@ -10,7 +10,7 @@ const { URL_PATTERN, patchSidebarChunk, createWorkingShelfService } = require(".
 const { ROUTE_URL_PATTERN, patchHomeRoute } = require("../src/home-route");
 const { CARDS_MARKER, CARDS_URL_PATTERNS, ROW_EDITOR_MARKER, patchBoringCardRows, patchCardAlignment, patchGrowingTopTitles, patchSidebarPopups } = require("../src/sidebar-popups");
 const { GROUPS_URL_PATTERN, patchHiddenProjectGroups, patchHiddenProjects } = require("../src/hidden-projects");
-const { patchCardRows, patchMainRows } = require("../src/pull-request-rows");
+const { ISSUE_ROW_MARKER, ISSUE_ROWS_URL_PATTERN, patchCardRows, patchIssueRows } = require("../src/pull-request-rows");
 
 // A small stand-in for T3 Code's sidebar code, with every site the patch
 // changes written the way T3 Code 0.0.3 minifies it, and runnable, so a
@@ -43,7 +43,7 @@ const FIXTURE = [
   "ee=M,V=N,H=b?j:hK(j,l),U=u===null?null:u.map(g=>({group:g,collapsed:!1,threads:g.threads,hiddenThreads:[]}))," +
     "W=[...k,...U===null?A:U.flatMap(wK),...H,...ee,...V],te=0;" +
     "return{...e,threads:s,workingShelfEnabled:f,projectFolders:U,orderedThreadKeys:W.map(x=>x)}}",
-  "function GK(Un,r,Dn,On,Y){let t=[],Gi=Un!==null&&Un.length>0,Ki;{let p={kind:`marker`,marker:`settled-placeholder`},z=[...r,p];Ki=z}let qi=Ki,Ji;" +
+  "function GK(Un,r,Dn,On,Y){let t=[],Gi=Un!==null&&Un.length>0,Ki;bb0:{let e=0;if(!Gi&&e){Ki=[];break bb0}let p={kind:`marker`,marker:`settled-placeholder`},z=[...r,p];Ki=z}let qi=Ki,Ji;" +
     "t[0]===qi?Ji=t[1]:(Ji=qi.map(e=>e.kind===`thread`?e.key:e.marker),t[0]=qi,t[1]=Ji);",
   "const rendered=[];for(let i of qi)if(i.kind===`thread`){if(Un!==null&&i.section===`active`)continue;rendered.push(i.key)}",
   "const headers=[{marker:`working-header`,className:`mt-auto`},{marker:`snoozed-header`,className:Y(Dn.length===0&&`mt-auto`)},{marker:`settled-header`,className:Y(Dn.length+On.length===0&&`mt-auto`)}];",
@@ -208,7 +208,8 @@ test("the patch changes nothing unless every site matches exactly once", () => {
     ["H=b?j:hK(j,l)", "H=b?j:hK(M,l)", ";H2=b?j:hK(j,l);"],
     ["U=u===null?null:", "U=u==null?null:", ";U=u===null?null:0;"],
     ["W=[...k,...U===null?A:U.flatMap(wK),...H,", "W=[...k,...U==null?A:U.flatMap(wK),...H,", ";W=[...k,...U===null?A:U.flatMap(wK),...H,0];"],
-    ["Gi=Un!==null&&Un.length>0,Ki;", "Gi=Un!=null&&Un.length>0,Ki;", ";let Gx=Un!==null&&Un.length>0,Kx;"],
+    ["Gi=Un!==null&&Un.length>0,Ki;", "Gi=Un!=null&&Un.length>0,Ki;", ";let Gx=Un!==null&&Un.length>0,Kx;bb1:{let e=0;if(!Gx&&e)break bb1}"],
+    ["if(!Gi&&e)", "if(Gi&&e)", ";let Gx=Un!==null&&Un.length>0,Kx;bb1:{let e=0;if(!Gx&&e)break bb1}"],
     ["}let qi=Ki,Ji;", "}var qi=Ki,Ji;", "Ki=z}let qi=Ki,Ji;t[0]===qi?Ji=t[1]:(Ji=qi.map(0));"],
     ["if(Un!==null&&i.section===`active`)continue", "if(Un!=null&&i.section===`active`)continue", "if(Un!==null&&i.section===`active`)continue;"],
     ["marker:`working-header`,className:`mt-auto`", "marker:`working-header`,className:`mt-4`", "[{marker:`working-header`,className:`mt-auto`}];"],
@@ -581,6 +582,38 @@ test("T3 Code 0.1.14's sidebar gets the Done section, with T3 Code's own transla
   assert.equal(patchSidebarChunk(untranslated, WORKING).applied, true);
 });
 
+const IN_0_1_15 = [
+  ["return{...e,threads:s,workingShelfEnabled:f,projectFolders:U,", "return{...e,threads:s,projectFolders:U,"],
+  ["Gi=Un!==null&&Un.length>0,Ki;", "Gi=Un!==null&&Un.length>0,va=!Gi&&r.length===0,ya=(e=>{let[n,o]=e;return va&&n})([0,0]),Ki;"],
+];
+const FIXTURE_0_1_15 = replaced(FIXTURE_0_1_14, IN_0_1_15);
+const DONE_FIXTURE_0_1_15 = replaced(DONE_FIXTURE_0_1_14, [
+  ...IN_0_1_15,
+  ["else bb2248:switch(i.marker)", "else switch(i.marker)"],
+  ["`working-shelf-header`));break bb2248;", "`working-shelf-header`));break;"],
+]);
+
+test("T3 Code 0.1.15's sidebar, which declares more names beside the rows and returns no shelf switch, gets the same Working section", () => {
+  const result = patchSidebarChunk(FIXTURE_0_1_15, { working: true, done: false, pinned: true });
+  assert.equal(result.applied, true, result.problem);
+  const patched = load(result.source);
+  const folders = [{ threads: ["a1"] }];
+  assert.deepEqual(patched.gK(hookInput(folders)).orderedThreadKeys, ["w1", "w2", "p1", "a1", "s1", "d1"]);
+  assert.deepEqual(patched.gK(hookInput(null)).orderedThreadKeys, load(FIXTURE_0_1_15).gK(hookInput(null)).orderedThreadKeys);
+  assert.deepEqual(patched.rowsOf([], rows).Ji, [
+    "working-header", "w1", "w2", "pinned-header", "p1", "pinned-divider", "active-placeholder", "a1", "settled-header", "settled-placeholder",
+  ]);
+  assert.equal(patched.look([], "working"), "folder");
+});
+
+test("T3 Code 0.1.15's sidebar, whose section headers end without a label, gets the Done section", () => {
+  const threads = [ended("a", "01"), ended("b", "05"), ended("c", "03", { lastVisitedAt: READ })];
+  const done = doneSidebar(BOTH, DONE_FIXTURE_0_1_15).show(threads, { working: ["w"] });
+  assert.deepEqual(done.rows.slice(0, 5), ["working-header", "working:w", "done-header", "done:b", "done:a"]);
+  assert.deepEqual(done.keys, ["w", "b", "a", "p1", "c"]);
+  assert.deepEqual([done.header.label, done.header.count, done.header.shelf], ["Done|thread status", 2, "done"]);
+});
+
 test("Done is refused unless each of its places is recognized, and Working is not", () => {
   const broken = [
     ["[b,x]=Ar(lK,!1,zo)", "[b,x]=Ar(lK,!0,zo)"],
@@ -663,7 +696,7 @@ test("the installed T3 Code's sidebar code is recognized and stays valid", (t) =
   const popups = patchSidebarPopups(shelf.source);
   assert.equal(popups.applied, true, `${chunk.name}: ${popups.problem}`);
   assert.equal(popups.source.split('getAttribute("data-t3-rtl-app")==="on"?`left`:`right`').length - 1, 5, "the settle buttons and the issue and pull request badges");
-  const rows = patchMainRows(popups.source);
+  const rows = popups.source.includes(ISSUE_ROW_MARKER) ? patchIssueRows(popups.source) : { applied: true, source: popups.source };
   assert.equal(rows.applied, true, `${chunk.name}: ${rows.problem}`);
   const cards = rows.source.includes(ROW_EDITOR_MARKER) ? patchBoringCardRows(rows.source) : { applied: true, source: rows.source };
   assert.equal(cards.applied, true, `${chunk.name}: ${cards.problem}`);
@@ -731,11 +764,29 @@ test("the installed T3 Code's start route is recognized and stays valid", (t) =>
   }
 });
 
+test("the installed T3 Code's issue row is recognized in the one script that has it and stays valid", (t) => {
+  if (process.env.T3_CHECK_INSTALLED !== "1") return t.skip("set T3_CHECK_INSTALLED=1 to check the installed T3 Code");
+  const asarPath = installedServerAsar();
+  if (!asarPath) return t.skip("T3 Code is not installed here");
+  const chunks = readInstalledChunks(asarPath, /^(?:main|LinkPullRequestDialog)-.*\.js$/).filter((item) => item.source.includes(ISSUE_ROW_MARKER));
+  assert.equal(chunks.length, 1, "one script has the issue row");
+  const result = patchIssueRows(chunks[0].source);
+  assert.equal(result.applied, true, `${chunks[0].name}: ${result.problem}`);
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "t3-issue-row-"));
+  try {
+    const file = path.join(directory, "rows.mjs");
+    fs.writeFileSync(file, result.source);
+    execFileSync(process.execPath, ["--check", file], { stdio: "pipe" });
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("the installed T3 Code's issue and pull request cards are recognized and stay valid", (t) => {
   if (process.env.T3_CHECK_INSTALLED !== "1") return t.skip("set T3_CHECK_INSTALLED=1 to check the installed T3 Code");
   const asarPath = installedServerAsar();
   if (!asarPath) return t.skip("T3 Code is not installed here");
-  const chunk = readInstalledChunks(asarPath, /^(?:issuePresentation|issues)-.*\.js$/).find((item) => item.source.includes(CARDS_MARKER));
+  const chunk = readInstalledChunks(asarPath, /^(?:issuePresentation|issues|collapsible)-.*\.js$/).find((item) => item.source.includes(CARDS_MARKER));
   assert.ok(chunk, "the installed T3 Code has a script with the cards");
   const aligned = patchCardAlignment(chunk.source);
   assert.equal(aligned.applied, true, `${chunk.name}: ${aligned.problem}`);
@@ -785,7 +836,7 @@ test("the browser watches T3 Code's main script and start route, and a refusal i
   assert.equal(await createWorkingShelfService({ send: ok.send, sections: () => WORKING }).enable(), true);
   assert.deepEqual(ok.calls[0], {
     method: "Fetch.enable",
-    params: { patterns: [URL_PATTERN, ROUTE_URL_PATTERN, ...CARDS_URL_PATTERNS, GROUPS_URL_PATTERN].map((urlPattern) => ({ urlPattern, resourceType: "Script", requestStage: "Response" })) },
+    params: { patterns: [URL_PATTERN, ROUTE_URL_PATTERN, ...CARDS_URL_PATTERNS, GROUPS_URL_PATTERN, ISSUE_ROWS_URL_PATTERN].map((urlPattern) => ({ urlPattern, resourceType: "Script", requestStage: "Response" })) },
   });
   const refused = fakeConnection({ failEnable: true });
   const logs = [];
@@ -911,6 +962,41 @@ test("the script of the issue and pull request cards gets its alignment for eith
   );
   assert.equal(decode(connection.calls.at(-1).params.body), patchCardAlignment(card).source);
   assert.match(logs.join("\n"), /cards keep their alignment/);
+});
+
+test("T3 Code 0.1.15's cards, in a script shared with other parts, get their alignment, and the shared script without cards passes", async () => {
+  const serve = async (body) => {
+    const connection = fakeConnection({ body });
+    const logs = [];
+    await createWorkingShelfService({ send: connection.send, sections: () => OFF, log: (m) => logs.push(m) }).handlePaused(
+      paused({ request: { url: "t3code://app/assets/collapsible-DDFZ63O2.js" } }),
+    );
+    return { last: connection.calls.at(-1), logs: logs.join("\n") };
+  };
+  const card = "let l=c===`right`?{align:`start`}:{};";
+  const withCards = await serve(card);
+  assert.equal(decode(withCards.last.params.body), patchCardAlignment(card).source);
+  const withoutCards = await serve("let l=0;");
+  assert.equal(withoutCards.last.method, "Fetch.continueRequest");
+  assert.equal(withoutCards.logs, "");
+});
+
+test("the issue row is changed in the script that has it, and a script without it says nothing of it", async () => {
+  const serve = async (body, url) => {
+    const connection = fakeConnection({ body });
+    const logs = [];
+    await createWorkingShelfService({ send: connection.send, sections: () => OFF, log: (m) => logs.push(m) }).handlePaused(paused({ request: { url } }));
+    return { last: connection.calls.at(-1), logs: logs.join("\n") };
+  };
+  const dialog = "t3code://app/assets/LinkPullRequestDialog-CKPfhY-M.js";
+  const unknownRow = await serve(`let c=x(y,${ISSUE_ROW_MARKER}\`);`, dialog);
+  assert.equal(unknownRow.last.method, "Fetch.continueRequest");
+  assert.match(unknownRow.logs, /issue row code was not recognized/);
+  const noRow = await serve("let c=0;", dialog);
+  assert.equal(noRow.last.method, "Fetch.continueRequest");
+  assert.equal(noRow.logs, "");
+  const mainWithoutRow = await serve(`${FIXTURE}\n${POPUP}`, "t3code://app/assets/main-a.js");
+  assert.doesNotMatch(mainWithoutRow.logs, /issue row/);
 });
 
 test("a switch changed while the script is read decides what it gets", async () => {

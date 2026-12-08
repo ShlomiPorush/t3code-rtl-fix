@@ -39,7 +39,7 @@ const {
   patchCardAlignment,
   patchSidebarPopups,
 } = require("./sidebar-popups");
-const { patchCardRows, patchMainRows } = require("./pull-request-rows");
+const { ISSUE_ROW_MARKER, ISSUE_ROWS_URL, ISSUE_ROWS_URL_PATTERN, patchCardRows, patchIssueRows } = require("./pull-request-rows");
 const { GROUPS_URL, GROUPS_URL_PATTERN, patchHiddenProjectGroups, patchHiddenProjects } = require("./hidden-projects");
 
 const ID = "[\\w$]+";
@@ -80,6 +80,7 @@ const DONE = "t3RtlFixDone$";
 
 // How far after the start of the sidebar hook its row lists are built.
 const HOOK_WINDOW = 8000;
+const ROWS_DECLARATION_GAP = 2000;
 
 // How far before a row's status label its thread's visits are read.
 const LABEL_WINDOW = 3000;
@@ -215,7 +216,7 @@ function doneListSites(source, { folderList, from, doneLabel }) {
     new RegExp(
       `case\`working-header\`:(${ID})\\.push\\(\\(0,(${ID})\\.jsx\\)\\((${ID}),\\{marker:\`working-header\`,className:\`mt-auto\`,` +
         `label:(${ID})\\(${translated("Working", "sidebar section")}\\),count:${ID}\\.length,` +
-        `toggle:\\{expanded:${ID},onToggle:${ID}\\}\\},\`working-shelf-header\`\\)\\);break (${ID});`,
+        `toggle:\\{expanded:${ID},onToggle:${ID}\\}\\},\`working-shelf-header\`\\)\\);break(?: (${ID}))?;`,
     ),
     "done header",
     from,
@@ -241,7 +242,7 @@ function doneListSites(source, { folderList, from, doneLabel }) {
         text:
           `case\`done-header\`:${list}.push((0,${jsx}.jsx)(${component},{marker:\`done-header\`,` +
           `label:${translate}(${doneLabel}),count:${DONE}.count,` +
-          `toggle:{expanded:${DONE}.expanded,onToggle:${DONE}.toggle}},\`done-shelf-header\`));break ${block};`,
+          `toggle:{expanded:${DONE}.expanded,onToggle:${DONE}.toggle}},\`done-shelf-header\`));break${block ? ` ${block}` : ""};`,
       },
       { start: shelfEnd, end: shelfEnd, text: "e.marker===`done-header`?`done`:" },
     ],
@@ -323,12 +324,10 @@ function patchSidebarChunk(source, sections) {
   );
   if (keys.problem) return unchanged(keys.problem);
   if (hasFunction(source, gate.match.index, keys.match.index)) return unchanged("keys: not in the sidebar hook");
-  // The list must be the keyboard order in the object the hook returns, the
-  // one that also carries the gate's result and the project folders.
   const returned = inHook(
     "keyboard order",
     new RegExp(
-      `\\{\\.\\.\\.${ID},threads:${ID},workingShelfEnabled:${shelfEnabled},[^{}]*?projectFolders:${folderList},` +
+      `\\{\\.\\.\\.${ID},threads:${ID},(?:workingShelfEnabled:${shelfEnabled},)?[^{}]*?projectFolders:${folderList},` +
         `[^{}]*?orderedThreadKeys:${escapeId(keys.match[1])}\\.map\\(`,
     ),
   );
@@ -339,18 +338,19 @@ function patchSidebarChunk(source, sections) {
   }
   const keysStart = keys.match.index + 1 + keys.match[1].length;
 
-  // The sidebar component: its project folders F and its rows K are declared
-  // in one let statement, the rows are handed on to the list that keys
-  // React's state, and the folders are rendered without their active threads.
   const declared = single(
     source,
-    new RegExp(`\\blet (?:[^;{}()\`'"]*?,)?${ID}=(${ID})!==null&&\\1\\.length>0,(${ID});`),
+    new RegExp(
+      `\\blet (?:[^;{}()\`'"]*?,)?(${ID})=(${ID})!==null&&\\2\\.length>0,(?:${ID}=[^]{0,${ROWS_DECLARATION_GAP}}?,)?(${ID});` +
+        `(?=${ID}:\\{let ${ID}=${ID};if\\(!\\1&&)`,
+    ),
     "rows",
   );
   if (declared.problem) return unchanged(declared.problem);
   if (source.includes(FOLDERS_FLAG)) return unchanged("already changed");
-  const F = declared.match[1];
-  const K = escapeId(declared.match[2]);
+  const F = declared.match[2];
+  const rowList = declared.match[3];
+  const K = escapeId(rowList);
   const declaredEnd = declared.match.index + declared.match[0].length - 1;
   const rows = single(
     source,
@@ -540,10 +540,10 @@ function patchSidebarChunk(source, sections) {
     },
     {
       start: handOff.index,
-      end: handOff.index + `}let ${handOff.Q}=${declared.match[2]},${handOff.J};`.length,
+      end: handOff.index + `}let ${handOff.Q}=${rowList},${handOff.J};`.length,
       text:
-        `}let ${handOff.Q}=${hasFolders}?${REORDER}(${declared.match[2]},${sections.done ? `${DONE}.items` : "[]"})` +
-        `:${declared.match[2]},${handOff.J};`,
+        `}let ${handOff.Q}=${hasFolders}?${REORDER}(${rowList},${sections.done ? `${DONE}.items` : "[]"})` +
+        `:${rowList},${handOff.J};`,
     },
     // Section rows look like the rows in the project folders when there are
     // folders: "a=n?" becomes "a=n||hasFolders&&(t===`working`||…)?",
@@ -607,6 +607,7 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
     return result.applied ? result : null;
   }
   const pullRequestRows = "the pull request cards show their rows like the issue cards";
+  const issueRowStep = { name: "issue row", patch: patchIssueRows, changed: pullRequestRows };
   function patchMain(text) {
     const rowEditor = text.includes(ROW_EDITOR_MARKER);
     const wanted = rowEditor ? { ...sections(), pinned: false } : sections();
@@ -619,7 +620,7 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
             { name: "growing title", patch: patchGrowingTopTitles, changed: "a wrapped title on the top line takes a second line only when it needs one" },
           ]
         : []),
-      { name: "issue row", patch: patchMainRows, changed: pullRequestRows },
+      ...(text.includes(ISSUE_ROW_MARKER) ? [issueRowStep] : []),
       ...(hidden().length > 0
         ? [{ name: "hidden projects", patch: (code) => patchHiddenProjects(code, hidden()), changed: "the hidden projects left the sidebar" }]
         : []),
@@ -636,6 +637,7 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
     sidebar: { name: "sidebar", isOn: () => true, patch: patchMain },
     home: { name: "start page", isOn: home, patch: (text) => (home() ? patchHomeRoute(text, hidden()) : null), changed: "the Home page was added" },
     cards: { name: "card", isOn: () => true, patch: patchCards },
+    issueRows: { name: "issue row", isOn: () => true, patch: (text) => (text.includes(ISSUE_ROW_MARKER) ? applySteps(text, [issueRowStep]) : null) },
     groups: {
       name: "project groups",
       isOn: () => hidden().length > 0,
@@ -647,7 +649,7 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
   async function enable() {
     try {
       await send("Fetch.enable", {
-        patterns: [URL_PATTERN, ROUTE_URL_PATTERN, ...CARDS_URL_PATTERNS, GROUPS_URL_PATTERN].map((urlPattern) => ({ urlPattern, resourceType: "Script", requestStage: "Response" })),
+        patterns: [URL_PATTERN, ROUTE_URL_PATTERN, ...CARDS_URL_PATTERNS, GROUPS_URL_PATTERN, ISSUE_ROWS_URL_PATTERN].map((urlPattern) => ({ urlPattern, resourceType: "Script", requestStage: "Response" })),
       });
       return true;
     } catch (error) {
@@ -664,7 +666,15 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
         logOnce(`could not pass T3 Code's script on: ${error.message}`);
       });
     const url = params.request?.url || "";
-    const script = ROUTE_URL.test(url) ? scripts.home : CARDS_URL.test(url) ? scripts.cards : GROUPS_URL.test(url) ? scripts.groups : scripts.sidebar;
+    const script = ROUTE_URL.test(url)
+      ? scripts.home
+      : CARDS_URL.test(url)
+        ? scripts.cards
+        : GROUPS_URL.test(url)
+          ? scripts.groups
+          : ISSUE_ROWS_URL.test(url)
+            ? scripts.issueRows
+            : scripts.sidebar;
     try {
       if (!script.isOn() || params.responseStatusCode !== 200 || params.responseErrorReason) return await pass();
       const body = await send("Fetch.getResponseBody", { requestId });
