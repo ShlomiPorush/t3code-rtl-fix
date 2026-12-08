@@ -282,7 +282,6 @@ function patchSidebarChunk(source, sections) {
   if (gate.problem) return unchanged(gate.problem);
   if (gate.match[1] !== gate.match[4]) return unchanged("gate: not the folder groups");
   const groups = escapeId(gate.match[1]);
-  const shelfEnabled = escapeId(gate.match[2]);
   const gateStart = gate.match.index + gate.match[0].lastIndexOf(gate.match[3]);
   const hookEnd = Math.min(source.length, gate.match.index + HOOK_WINDOW);
   const inHook = (label, regex) => single(source, regex, label, gate.match.index, hookEnd);
@@ -327,7 +326,7 @@ function patchSidebarChunk(source, sections) {
   const returned = inHook(
     "keyboard order",
     new RegExp(
-      `\\{\\.\\.\\.${ID},threads:${ID},(?:workingShelfEnabled:${shelfEnabled},)?[^{}]*?projectFolders:${folderList},` +
+      `\\{\\.\\.\\.${ID},threads:${ID},[^{}]*?projectFolders:${folderList},` +
         `[^{}]*?orderedThreadKeys:${escapeId(keys.match[1])}\\.map\\(`,
     ),
   );
@@ -351,7 +350,8 @@ function patchSidebarChunk(source, sections) {
   const F = declared.match[2];
   const rowList = declared.match[3];
   const K = escapeId(rowList);
-  const declaredEnd = declared.match.index + declared.match[0].length - 1;
+  const folderFlag = `${declared.match[1]}=${F}!==null&&${F}.length>0`;
+  const flagEnd = declared.match.index + declared.match[0].indexOf(folderFlag) + folderFlag.length;
   const rows = single(
     source,
     new RegExp(`${K}=${ID}\\}let (${ID})=${K},(${ID});${ID}\\[\\d+\\]===\\1\\?\\2=${ID}\\[\\d+\\]:\\(\\2=\\1\\.map\\(`),
@@ -527,8 +527,7 @@ function patchSidebarChunk(source, sections) {
     { start: icon.match.index, end: icon.match.index + icon.match[0].length, text: iconText },
     // No folder indent in section rows: the icon takes its place.
     { start: indentAt, end: indentEnd, text: `,${a}&&!${inSection}&&\`ps-9\`)` },
-    // "let …,G=F!==null&&F.length>0,K;" also declares the flag.
-    { start: declaredEnd, end: declaredEnd, text: `,${FOLDERS_FLAG}=${F}!==null` },
+    { start: flagEnd, end: flagEnd, text: `,${FOLDERS_FLAG}=${F}!==null` },
     // Working threads first in the keyboard order when there are folders, then
     // Done ones, of which there are none without folders.
     {
@@ -637,7 +636,7 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
     sidebar: { name: "sidebar", isOn: () => true, patch: patchMain },
     home: { name: "start page", isOn: home, patch: (text) => (home() ? patchHomeRoute(text, hidden()) : null), changed: "the Home page was added" },
     cards: { name: "card", isOn: () => true, patch: patchCards },
-    issueRows: { name: "issue row", isOn: () => true, patch: (text) => (text.includes(ISSUE_ROW_MARKER) ? applySteps(text, [issueRowStep]) : null) },
+    issueRows: { name: "issue row", isOn: () => true, patch: (text) => applySteps(text, [issueRowStep]) },
     groups: {
       name: "project groups",
       isOn: () => hidden().length > 0,

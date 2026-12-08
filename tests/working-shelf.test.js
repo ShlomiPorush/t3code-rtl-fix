@@ -10,7 +10,7 @@ const { URL_PATTERN, patchSidebarChunk, createWorkingShelfService } = require(".
 const { ROUTE_URL_PATTERN, patchHomeRoute } = require("../src/home-route");
 const { CARDS_MARKER, CARDS_URL_PATTERNS, ROW_EDITOR_MARKER, patchBoringCardRows, patchCardAlignment, patchGrowingTopTitles, patchSidebarPopups } = require("../src/sidebar-popups");
 const { GROUPS_URL_PATTERN, patchHiddenProjectGroups, patchHiddenProjects } = require("../src/hidden-projects");
-const { ISSUE_ROW_MARKER, ISSUE_ROWS_URL_PATTERN, patchCardRows, patchIssueRows } = require("../src/pull-request-rows");
+const { ISSUE_ROW_MARKER, ISSUE_ROWS_URL_PATTERN, ROW_GLOBAL, patchCardRows, patchIssueRows } = require("../src/pull-request-rows");
 
 // A small stand-in for T3 Code's sidebar code, with every site the patch
 // changes written the way T3 Code 0.0.3 minifies it, and runnable, so a
@@ -764,7 +764,7 @@ test("the installed T3 Code's start route is recognized and stays valid", (t) =>
   }
 });
 
-test("the installed T3 Code's issue row is recognized in the one script that has it and stays valid", (t) => {
+test("the installed T3 Code's issue row is recognized in the one script that has it and stays valid", async (t) => {
   if (process.env.T3_CHECK_INSTALLED !== "1") return t.skip("set T3_CHECK_INSTALLED=1 to check the installed T3 Code");
   const asarPath = installedServerAsar();
   if (!asarPath) return t.skip("T3 Code is not installed here");
@@ -772,6 +772,13 @@ test("the installed T3 Code's issue row is recognized in the one script that has
   assert.equal(chunks.length, 1, "one script has the issue row");
   const result = patchIssueRows(chunks[0].source);
   assert.equal(result.applied, true, `${chunks[0].name}: ${result.problem}`);
+  const connection = fakeConnection({ body: chunks[0].source });
+  const logs = [];
+  await createWorkingShelfService({ send: connection.send, sections: () => OFF, log: (m) => logs.push(m) }).handlePaused(
+    paused({ request: { url: `t3code://app/assets/${chunks[0].name}` } }),
+  );
+  assert.match(decode(connection.calls.at(-1).params.body), new RegExp(`globalThis\\.${ROW_GLOBAL}=`));
+  assert.match(logs.join("\n"), /pull request cards show their rows like the issue cards/);
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "t3-issue-row-"));
   try {
     const file = path.join(directory, "rows.mjs");
@@ -981,7 +988,7 @@ test("T3 Code 0.1.15's cards, in a script shared with other parts, get their ali
   assert.equal(withoutCards.logs, "");
 });
 
-test("the issue row is changed in the script that has it, and a script without it says nothing of it", async () => {
+test("an issue row that is not recognized is only logged, and a main script without the row says nothing of it", async () => {
   const serve = async (body, url) => {
     const connection = fakeConnection({ body });
     const logs = [];
@@ -994,7 +1001,7 @@ test("the issue row is changed in the script that has it, and a script without i
   assert.match(unknownRow.logs, /issue row code was not recognized/);
   const noRow = await serve("let c=0;", dialog);
   assert.equal(noRow.last.method, "Fetch.continueRequest");
-  assert.equal(noRow.logs, "");
+  assert.match(noRow.logs, /issue row code was not recognized/);
   const mainWithoutRow = await serve(`${FIXTURE}\n${POPUP}`, "t3code://app/assets/main-a.js");
   assert.doesNotMatch(mainWithoutRow.logs, /issue row/);
 });
