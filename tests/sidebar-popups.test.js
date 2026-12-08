@@ -80,9 +80,10 @@ test("the card alignment is changed only where it is found exactly once", () => 
 });
 
 test("the card script's address matches the pattern the browser watches", () => {
-  assert.deepEqual(CARDS_URL_PATTERNS, ["t3code://app/assets/issuePresentation-*.js", "t3code://app/assets/issues-*.js"]);
+  assert.deepEqual(CARDS_URL_PATTERNS, ["t3code://app/assets/issuePresentation-*.js", "t3code://app/assets/issues-*.js", "t3code://app/assets/collapsible-*.js"]);
   assert.ok(CARDS_URL.test("t3code://app/assets/issuePresentation-MEUMiYYk.js"));
   assert.ok(CARDS_URL.test("t3code://app/assets/issues-7LMblbKf.js"));
+  assert.ok(CARDS_URL.test("t3code://app/assets/collapsible-DDFZ63O2.js"));
   assert.ok(!CARDS_URL.test("t3code://app/assets/issues-a/evil.js"));
   assert.ok(!CARDS_URL.test("t3code://app/assets/main-GgskcymW.js"));
 });

@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { ROW_GLOBAL, patchCardRows, patchMainRows, pullRequestRow } = require("../src/pull-request-rows");
+const { ROW_GLOBAL, patchCardRows, patchIssueRows, pullRequestRow } = require("../src/pull-request-rows");
 
 const element = (type, props, key) => ({ type, props, key });
 const react = { jsx: element, jsxs: element, Fragment: "fragment" };
@@ -115,7 +115,7 @@ const MAIN = [
 ].join("\n");
 
 test("the main script gets a pull request row built from T3 Code's issue row parts", () => {
-  const result = patchMainRows(MAIN);
+  const result = patchIssueRows(MAIN);
   assert.equal(result.applied, true, result.problem);
   const exportAt = result.source.indexOf("export{");
   assert.ok(result.source.indexOf(`globalThis.${ROW_GLOBAL}=`) < exportAt);
@@ -137,7 +137,7 @@ test("the main script gets a pull request row built from T3 Code's issue row par
 
 test("the main script is left as it is when a part is missing", () => {
   for (const broken of [MAIN.replace("tooltip:!1", "tooltip:!0"), MAIN.replace("export{AV as a};", "")]) {
-    const refused = patchMainRows(broken);
+    const refused = patchIssueRows(broken);
     assert.equal(refused.applied, false);
     assert.equal(refused.source, broken);
   }
@@ -153,7 +153,7 @@ const MAIN_0_1_14 = [
 ].join("\n");
 
 test("issue row parts that T3 Code 0.1.14 declares at the top of the main script are used as they are", () => {
-  const result = patchMainRows(MAIN_0_1_14);
+  const result = patchIssueRows(MAIN_0_1_14);
   assert.equal(result.applied, true, result.problem);
   const IMPORTED_0_1_14 = "function Fp(){}function ur(...c){return c.filter(Boolean).join(` `)}function ov(k){return{Icon:`GitHubIcon`,providerName:`GitHub`}}";
   delete globalThis[ROW_GLOBAL];
@@ -171,14 +171,14 @@ test("issue row parts that T3 Code 0.1.14 declares at the top of the main script
 
 test("a part that T3 Code keeps inside the issue row leaves the main script as it is", () => {
   const local = MAIN.replace(",n as Hc}", "}").replace("function AV(n,l,v,S,O,k){", "function AV(n,l,v,S,O,k){let Hc=`font-mono`;");
-  const refused = patchMainRows(local);
+  const refused = patchIssueRows(local);
   assert.equal(refused.applied, false);
   assert.equal(refused.source, local);
   assert.match(refused.problem, /numberClass is not a name of the module/);
 });
 
 test("a row whose T3 Code parts cannot be read keeps T3 Code's own line", () => {
-  const result = patchMainRows(MAIN);
+  const result = patchIssueRows(MAIN);
   delete globalThis[ROW_GLOBAL];
   runMain(result.source);
   try {

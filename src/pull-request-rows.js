@@ -2,6 +2,9 @@
 
 const ID = "[\\w$]+";
 const ROW_GLOBAL = "__t3RtlPullRequestRow";
+const ISSUE_ROWS_URL_PATTERN = "t3code://app/assets/LinkPullRequestDialog-*.js";
+const ISSUE_ROWS_URL = /^t3code:\/\/app\/assets\/LinkPullRequestDialog-[^/]*\.js$/;
+const ISSUE_ROW_MARKER = "`px-2 hover:bg-accent/60 ";
 
 function pullRequestRow({ react, Row, rowClass, numberClass, Actor, cn, provider }) {
   return (props, key) => {
@@ -65,7 +68,7 @@ function isModuleBinding(source, name) {
   return topLevelStrings.test(source);
 }
 
-function patchMainRows(source) {
+function patchIssueRows(source) {
   try {
     const row = single(source, new RegExp(`\\(0,(${ID})\\.jsx\\)\\((${ID}),\\{number:${ID},title:${ID},status:${ID},meta:${ID},updatedAt:${ID}\\}\\)`), "issue row");
     const actor = single(source, new RegExp(`\\(0,${ID}\\.jsx\\)\\((${ID}),\\{actor:${ID}\\.author,tooltip:!1\\}\\)`), "issue author");
@@ -106,4 +109,4 @@ function patchCardRows(source) {
   }
 }
 
-module.exports = { ROW_GLOBAL, patchCardRows, patchMainRows, pullRequestRow };
+module.exports = { ISSUE_ROW_MARKER, ISSUE_ROWS_URL, ISSUE_ROWS_URL_PATTERN, ROW_GLOBAL, patchCardRows, patchIssueRows, pullRequestRow };
