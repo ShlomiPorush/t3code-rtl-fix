@@ -606,6 +606,13 @@ test("T3 Code 0.1.15's sidebar, which declares more names beside the rows and re
   assert.equal(patched.look([], "working"), "folder");
 });
 
+test("the folders flag is declared beside the folder check, not beside an earlier name that ends the same way", () => {
+  const source = replaced(FIXTURE_0_1_15, [["let t=[],Gi=", "let t=[],dummyGi=Un!==null&&Un.length>0&&!1,Gi="]]);
+  const result = patchSidebarChunk(source, WORKING);
+  assert.equal(result.applied, true, result.problem);
+  assert.deepEqual(load(result.source).rowsOf([], rows).Ji.slice(0, 4), ["working-header", "w1", "w2", "pinned-header"]);
+});
+
 test("T3 Code 0.1.15's sidebar, whose section headers end without a label, gets the Done section", () => {
   const threads = [ended("a", "01"), ended("b", "05"), ended("c", "03", { lastVisitedAt: READ })];
   const done = doneSidebar(BOTH, DONE_FIXTURE_0_1_15).show(threads, { working: ["w"] });

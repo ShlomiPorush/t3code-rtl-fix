@@ -340,18 +340,17 @@ function patchSidebarChunk(source, sections) {
   const declared = single(
     source,
     new RegExp(
-      `\\blet (?:[^;{}()\`'"]*?,)?(${ID})=(${ID})!==null&&\\2\\.length>0,(?:${ID}=[^]{0,${ROWS_DECLARATION_GAP}}?,)?(${ID});` +
-        `(?=${ID}:\\{let ${ID}=${ID};if\\(!\\1&&)`,
+      `\\blet ((?:[^;{}()\`'"]*?,)?(${ID})=(${ID})!==null&&\\3\\.length>0),(?:${ID}=[^]{0,${ROWS_DECLARATION_GAP}}?,)?(${ID});` +
+        `(?=${ID}:\\{let ${ID}=${ID};if\\(!\\2&&)`,
     ),
     "rows",
   );
   if (declared.problem) return unchanged(declared.problem);
   if (source.includes(FOLDERS_FLAG)) return unchanged("already changed");
-  const F = declared.match[2];
-  const rowList = declared.match[3];
+  const F = declared.match[3];
+  const rowList = declared.match[4];
   const K = escapeId(rowList);
-  const folderFlag = `${declared.match[1]}=${F}!==null&&${F}.length>0`;
-  const flagEnd = declared.match.index + declared.match[0].indexOf(folderFlag) + folderFlag.length;
+  const flagEnd = declared.match.index + "let ".length + declared.match[1].length;
   const rows = single(
     source,
     new RegExp(`${K}=${ID}\\}let (${ID})=${K},(${ID});${ID}\\[\\d+\\]===\\1\\?\\2=${ID}\\[\\d+\\]:\\(\\2=\\1\\.map\\(`),
