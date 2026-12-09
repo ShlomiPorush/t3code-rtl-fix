@@ -355,8 +355,8 @@ async function run() {
   }
 
   await checkTooltip(sessionId);
-  await checkTooltipLinks(sessionId);
   await checkPullRequestInApp(sessionId);
+  await checkTooltipLinks(sessionId);
   await checkIssueInApp(sessionId);
   await checkDrag(sessionId);
   await checkPlainItemClick(sessionId);
