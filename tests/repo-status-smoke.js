@@ -29,9 +29,10 @@ if (process.platform !== "win32" || !fs.existsSync(edgePath)) {
 const environmentId = "env-1";
 const threadWithRepo = "thread-1";
 const threadWithoutRepo = "thread-2";
-// The card sits in a panel on the right, like T3 Code's thread details.
 const fixture = `<!doctype html><html><head><title>fixture</title>
   <style>aside { position: fixed; top: 0; right: 0; width: 280px; }</style>
+  <link rel="modulepreload" href="/assets/decoy-test.js">
+  <link rel="modulepreload" href="/assets/shared-test.js">
 </head><body>
   <aside>
     <div data-thread-details-card>
@@ -67,14 +68,12 @@ const fixture = `<!doctype html><html><head><title>fixture</title>
   <script type="module" crossorigin src="/assets/index-test.js"></script>
 </body></html>`;
 
-// Like T3 Code, the entry script loads the store of the thread's panel at
-// start. The store records the pull requests it opens and shows the panel,
-// unless a test tells it to ignore the call or to keep the panel hidden.
-// Without a saved settings file, T3 Code's desktop bridge answers null, which
-// means the defaults.
-const entryScript = `import { d } from "./rightPanelStore-test.js";
+const entryScript = `import "./decoy-test.js";
+import { d } from "./shared-test.js";
 window.__panelStore = d;
 window.desktopBridge = { getClientSettings: async () => null };
+`;
+const decoyScript = `export const names = ["openPullRequest", "byThreadKey"];
 `;
 const panelStoreScript = `let state;
 const set = (patch) => {
@@ -125,7 +124,14 @@ export const d = {
 `;
 
 const server = http.createServer((request, response) => {
-  const scripts = { "/assets/index-test.js": entryScript, "/assets/rightPanelStore-test.js": panelStoreScript };
+  if (request.url === "/assets/slow-test.js") {
+    setTimeout(() => {
+      response.writeHead(200, { "content-type": "text/javascript; charset=utf-8" });
+      response.end("export {};\n");
+    }, 5000);
+    return;
+  }
+  const scripts = { "/assets/index-test.js": entryScript, "/assets/decoy-test.js": decoyScript, "/assets/shared-test.js": panelStoreScript };
   if (Object.hasOwn(scripts, request.url)) {
     response.writeHead(200, { "content-type": "text/javascript; charset=utf-8" });
     response.end(scripts[request.url]);
@@ -349,8 +355,8 @@ async function run() {
   }
 
   await checkTooltip(sessionId);
-  await checkTooltipLinks(sessionId);
   await checkPullRequestInApp(sessionId);
+  await checkTooltipLinks(sessionId);
   await checkIssueInApp(sessionId);
   await checkDrag(sessionId);
   await checkPlainItemClick(sessionId);
@@ -629,13 +635,15 @@ async function clickPullRequest(sessionId, modifiers = 0) {
 
 const PANEL_CALLS = "JSON.stringify(window.__panelCalls)";
 
-// A pull request opens in T3 Code's panel, as a pull request link in a
-// message does. Ctrl, the setting turned off or unreadable, a store that does
-// not take it, or a panel that does not show leaves it to GitHub.
 async function checkPullRequestInApp(sessionId) {
-  // Without the list of loaded files, the page finds the store through the
-  // entry script.
-  await evaluate(sessionId, `(performance.clearResourceTimings(), window.__panelCalls = [], 1)`);
+  await evaluate(sessionId, `(() => {
+    const slow = document.createElement("link");
+    slow.rel = "modulepreload";
+    slow.href = "/assets/slow-test.js";
+    document.head.append(slow);
+    window.__panelCalls = [];
+    return 1;
+  })()`);
   const before = opened.length;
   await clickPullRequest(sessionId);
   await waitFor(sessionId, `window.__panelCalls.length === 1 && !!document.querySelector("[data-right-panel-surface-content]")`, "the pull request to open in the panel");

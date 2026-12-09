@@ -25,6 +25,7 @@ const ENABLE = "__t3RtlFixRepoStatusEnabled";
 // The drag type of T3 Code's own pull request rows. The composer shows a
 // drop of it as a reference to the pull request.
 const PULL_REQUEST_DRAG_TYPE = "application/x-t3code-pull-request";
+const PANEL_STORE_MARKERS = ["openPullRequest", "byThreadKey"];
 const SECTION_ATTRIBUTE = "data-t3-rtl-repo-status";
 const STYLE_ID = "t3-rtl-fix-repo-status-style";
 const TIP_CLASS = "t3-rtl-repo-status-tip";
@@ -2059,47 +2060,29 @@ function buildRepoStatusPageSource() {
     return node;
   };
 
-  // T3 Code opens a pull request link in a message in the thread's panel when
-  // its "Open pull requests in T3 Code" setting is on, and an issue link
-  // there whenever its server can show issues. A pull request or an issue in
-  // a tooltip opens the same way, through the store of that panel. T3 Code
-  // has no public way to do this, so any doubt opens GitHub instead.
   let panelStore = null;
-  const panelStoreUrls = async () => {
-    const urls = new Set();
-    const file = /\\/rightPanelStore-[\\w-]+\\.js$/;
-    try {
-      for (const entry of performance.getEntriesByType("resource")) {
-        if (file.test(new URL(entry.name).pathname)) urls.add(entry.name);
-      }
-    } catch {}
-    if (urls.size) return [...urls];
-    // The entry script lists the chunks that the app loads at start.
-    for (const script of document.querySelectorAll("script[type=module][src]")) {
-      try {
-        const match = /rightPanelStore-[\\w-]+\\.js/.exec(await (await fetch(script.src)).text());
-        if (match) urls.add(new URL(match[0], script.src).href);
-      } catch {}
+  const panelStoreMarkers = ${JSON.stringify(PANEL_STORE_MARKERS)};
+  const panelStoreIn = async (url) => {
+    const text = await (await fetch(url)).text();
+    if (!panelStoreMarkers.every((marker) => text.includes(marker))) throw new Error("no panel store");
+    for (const value of Object.values(await import(url))) {
+      const state = value && typeof value.getState === "function" ? value.getState() : null;
+      if (state && typeof state.openPullRequest === "function" && state.byThreadKey && typeof state.byThreadKey === "object") return value;
     }
-    return [...urls];
+    throw new Error("no panel store");
   };
-  // The address is the one the app loaded, so the import gives the store
-  // that the app uses rather than a second copy.
   const findPanelStore = async () => {
     if (panelStore) return panelStore;
-    for (const url of await panelStoreUrls()) {
-      try {
-        const module = await import(url);
-        for (const value of Object.values(module)) {
-          const state = value && typeof value.getState === "function" ? value.getState() : null;
-          if (state && typeof state.openPullRequest === "function" && state.byThreadKey && typeof state.byThreadKey === "object") {
-            panelStore = value;
-            return value;
-          }
-        }
-      } catch {}
+    const loadedScripts = new Set([
+      ...Array.from(document.querySelectorAll("script[type=module][src]"), (script) => script.src),
+      ...Array.from(document.querySelectorAll("link[rel=modulepreload][href]"), (link) => link.href),
+    ]);
+    try {
+      panelStore = await Promise.any(Array.from(loadedScripts, panelStoreIn));
+      return panelStore;
+    } catch {
+      return null;
     }
-    return null;
   };
   // T3 Code turns the setting on unless it was turned off. Without a saved
   // settings file the bridge answers null, which means the defaults. Any
@@ -2793,6 +2776,7 @@ function buildRepoStatusPageSource() {
 module.exports = {
   GITHUB_MARK,
   ICONS,
+  PANEL_STORE_MARKERS,
   REPO_STATUS_BINDING,
   RECEIVER,
   SECTION_ATTRIBUTE,

@@ -5,8 +5,10 @@ const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { installedServerAsar, readInstalledChunks } = require("./installed-t3");
 const {
   FRESH_MS,
+  PANEL_STORE_MARKERS,
   REFRESH_INTERVAL_MS,
   buildRepoStatusPageSource,
   buildRows,
@@ -1451,4 +1453,20 @@ test("Windows opens a link with its query through the URL handler", { skip: proc
   const url = "https://github.com/o/r/deployments/activity_log?environments_filter=Preview%20%E2%80%93%20ui";
   await openExternal(async (file, args) => calls.push([path.basename(file).toLowerCase(), ...args]), url);
   assert.deepEqual(calls, [["rundll32.exe", "url.dll,FileProtocolHandler", url]]);
+});
+
+test("the installed T3 Code loads its panel store at start from a script the page recognizes", (t) => {
+  if (process.env.T3_CHECK_INSTALLED !== "1") return t.skip("set T3_CHECK_INSTALLED=1 to check the installed T3 Code");
+  const asarPath = installedServerAsar();
+  if (!asarPath) return t.skip("T3 Code is not installed here");
+  const chunks = readInstalledChunks(asarPath, /\.js$/);
+  const stores = chunks.filter((chunk) =>
+    PANEL_STORE_MARKERS.every((marker) => chunk.source.includes(marker)) &&
+    /\bbyThreadKey:\{\}/.test(chunk.source) && /\bopenPullRequest:\(/.test(chunk.source) && /\bopenIssue:\(/.test(chunk.source));
+  assert.equal(stores.length, 1, `scripts with the panel store: ${stores.map((chunk) => chunk.name).join(", ")}`);
+  const entries = chunks.filter((chunk) => /^index-.*\.js$/.test(chunk.name));
+  assert.ok(
+    entries.some((entry) => entry.source.includes(`"assets/${stores[0].name}"`)),
+    `${stores[0].name} is listed by the entry script, which preloads it`,
+  );
 });
