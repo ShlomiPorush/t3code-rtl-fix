@@ -25,6 +25,7 @@ const ENABLE = "__t3RtlFixRepoStatusEnabled";
 // The drag type of T3 Code's own pull request rows. The composer shows a
 // drop of it as a reference to the pull request.
 const PULL_REQUEST_DRAG_TYPE = "application/x-t3code-pull-request";
+const PANEL_STORE_MARKERS = ["openPullRequest", "byThreadKey"];
 const SECTION_ATTRIBUTE = "data-t3-rtl-repo-status";
 const STYLE_ID = "t3-rtl-fix-repo-status-style";
 const TIP_CLASS = "t3-rtl-repo-status-tip";
@@ -2065,23 +2066,20 @@ function buildRepoStatusPageSource() {
   // a tooltip opens the same way, through the store of that panel. T3 Code
   // has no public way to do this, so any doubt opens GitHub instead.
   let panelStore = null;
+  const loadedScriptUrls = () => [...new Set([
+    ...Array.from(document.querySelectorAll("script[type=module][src]"), (script) => script.src),
+    ...Array.from(document.querySelectorAll("link[rel=modulepreload][href]"), (link) => link.href),
+  ])];
+  const panelStoreMarkers = ${JSON.stringify(PANEL_STORE_MARKERS)};
   const panelStoreUrls = async () => {
-    const urls = new Set();
-    const file = /\\/rightPanelStore-[\\w-]+\\.js$/;
-    try {
-      for (const entry of performance.getEntriesByType("resource")) {
-        if (file.test(new URL(entry.name).pathname)) urls.add(entry.name);
-      }
-    } catch {}
-    if (urls.size) return [...urls];
-    // The entry script lists the chunks that the app loads at start.
-    for (const script of document.querySelectorAll("script[type=module][src]")) {
+    const texts = await Promise.all(loadedScriptUrls().map(async (url) => {
       try {
-        const match = /rightPanelStore-[\\w-]+\\.js/.exec(await (await fetch(script.src)).text());
-        if (match) urls.add(new URL(match[0], script.src).href);
-      } catch {}
-    }
-    return [...urls];
+        return [url, await (await fetch(url)).text()];
+      } catch {
+        return [url, ""];
+      }
+    }));
+    return texts.filter(([, text]) => panelStoreMarkers.every((marker) => text.includes(marker))).map(([url]) => url);
   };
   // The address is the one the app loaded, so the import gives the store
   // that the app uses rather than a second copy.
@@ -2793,6 +2791,7 @@ function buildRepoStatusPageSource() {
 module.exports = {
   GITHUB_MARK,
   ICONS,
+  PANEL_STORE_MARKERS,
   REPO_STATUS_BINDING,
   RECEIVER,
   SECTION_ATTRIBUTE,

@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
+const { installedServerAsar, readInstalledChunks } = require("./installed-t3");
 const { URL_PATTERN, patchSidebarChunk, createWorkingShelfService } = require("../src/working-shelf");
 const { ROUTE_URL_PATTERN, patchHomeRoute } = require("../src/home-route");
 const { CARDS_MARKER, CARDS_URL_PATTERNS, ROW_EDITOR_MARKER, patchBoringCardRows, patchCardAlignment, patchGrowingTopTitles, patchSidebarPopups } = require("../src/sidebar-popups");
@@ -647,46 +648,6 @@ test("Done is refused unless each of its places is recognized, and Working is no
     assert.equal(working.applied, true, `${site}: ${working.problem}`);
   }
 });
-
-function installedServerAsar() {
-  if (process.env.T3_SERVER_ASAR) return process.env.T3_SERVER_ASAR;
-  const candidates = process.platform === "win32"
-    ? [path.join(process.env.LOCALAPPDATA || "", "Programs", "t3code", "resources", "server.asar")]
-    : process.platform === "darwin"
-      ? ["/Applications/T3 Code (Beta).app/Contents/Resources/server.asar", "/Applications/T3 Code.app/Contents/Resources/server.asar"]
-      : [];
-  return candidates.find((candidate) => {
-    try {
-      return fs.statSync(candidate).isFile();
-    } catch {
-      return false;
-    }
-  });
-}
-
-function readInstalledChunks(asarPath, wanted) {
-  const fd = fs.openSync(asarPath, "r");
-  try {
-    const sizes = Buffer.alloc(16);
-    fs.readSync(fd, sizes, 0, 16, 0);
-    const headerSize = sizes.readUInt32LE(12);
-    const header = Buffer.alloc(headerSize);
-    fs.readSync(fd, header, 0, headerSize, 16);
-    const base = 8 + sizes.readUInt32LE(4);
-    let node = JSON.parse(header.toString("utf8"));
-    for (const part of ["apps", "server", "dist", "client", "assets"]) node = node?.files?.[part];
-    const chunks = [];
-    for (const [name, entry] of Object.entries(node?.files || {})) {
-      if (!wanted.test(name) || entry.unpacked || entry.files) continue;
-      const buffer = Buffer.alloc(entry.size);
-      fs.readSync(fd, buffer, 0, entry.size, base + Number(entry.offset));
-      chunks.push({ name, source: buffer.toString("utf8") });
-    }
-    return chunks;
-  } finally {
-    fs.closeSync(fd);
-  }
-}
 
 test("the installed T3 Code's sidebar code is recognized and stays valid", (t) => {
   if (process.env.T3_CHECK_INSTALLED !== "1") return t.skip("set T3_CHECK_INSTALLED=1 to check the installed T3 Code");
