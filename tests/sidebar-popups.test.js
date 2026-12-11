@@ -2,7 +2,17 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { CARDS_URL, CARDS_URL_PATTERNS, patchBoringCardRows, patchCardAlignment, patchGrowingTopTitles, patchSidebarPopups } = require("../src/sidebar-popups");
+const {
+  CARDS_URL,
+  CARDS_URL_PATTERNS,
+  SELECTION_URL,
+  SELECTION_URL_PATTERN,
+  patchBoringCardRows,
+  patchCardAlignment,
+  patchGrowingTopTitles,
+  patchSelectionActions,
+  patchSidebarPopups,
+} = require("../src/sidebar-popups");
 
 const POPUPS = [
   "function sidebarPopupSides(n,$,xt,pv,iv,jV,Qn,Pt,Yt){return[",
@@ -141,4 +151,58 @@ test("the top title line is changed only where both sites are found exactly once
     assert.equal(result.applied, false);
     assert.equal(result.source, code);
   }
+});
+
+const TOOLBAR_PLACEMENT =
+  "function placeToolbar(Ic,l,s){let e=l.current;if(!e||!s)return;let t={width:1300,height:850};e.style.left=`0px`;" +
+  "let n=Ic({...s.placement,size:{width:e.offsetWidth,height:e.offsetHeight},viewport:t});e.style.left=`${n.x}px`;return n.x}";
+
+const T3_TOOLBAR_PLACE = ({ bounds, anchorLeft, size, viewport }) => ({
+  x: Math.max(Math.max(bounds.left, 0) + 8, Math.min(anchorLeft, Math.min(bounds.right, viewport.width) - 8 - size.width)),
+});
+
+function toolbarX(source, { lines = [], bounding = { left: 600, right: 700 }, bounds = { left: 300, right: 980 } } = {}) {
+  const selection = {
+    placement: { bounds, selection: bounding, anchorLeft: 376 },
+    sourceAnchor: { range: { getClientRects: () => lines } },
+  };
+  const toolbar = { current: { offsetWidth: 220, offsetHeight: 38, style: {} } };
+  const place = new Function(`${source}\nreturn placeToolbar;`)();
+  return place(T3_TOOLBAR_PLACE, toolbar, selection);
+}
+
+test("the actions on selected text open centered over the selection's first line", () => {
+  const result = patchSelectionActions(TOOLBAR_PLACEMENT);
+  assert.equal(result.applied, true, result.problem);
+  const lines = [{ left: 600, right: 700 }, { left: 376, right: 924 }];
+  assert.equal(toolbarX(TOOLBAR_PLACEMENT, { lines }), 376);
+  assert.equal(toolbarX(result.source, { lines }), 650 - 110);
+});
+
+test("a selection without line boxes centers the actions over its bounding box", () => {
+  const { source } = patchSelectionActions(TOOLBAR_PLACEMENT);
+  assert.equal(toolbarX(source, { bounding: { left: 500, right: 560 } }), 530 - 110);
+});
+
+test("the actions over a selection near the thread's edge stay inside the thread", () => {
+  const { source } = patchSelectionActions(TOOLBAR_PLACEMENT);
+  assert.equal(toolbarX(source, { lines: [{ left: 900, right: 970 }] }), 980 - 8 - 220);
+  assert.equal(toolbarX(source, { lines: [{ left: 305, right: 330 }] }), 300 + 8);
+});
+
+test("the placement of the selection's actions is changed only where it is found exactly once", () => {
+  const older = "let n=Ic({...s.placement,size:{width:e.offsetWidth,height:a.offsetHeight},viewport:t});";
+  for (const code of [older, TOOLBAR_PLACEMENT + TOOLBAR_PLACEMENT]) {
+    const result = patchSelectionActions(code);
+    assert.equal(result.applied, false);
+    assert.equal(result.source, code);
+  }
+  assert.equal(patchSelectionActions(patchSelectionActions(TOOLBAR_PLACEMENT).source).applied, false);
+});
+
+test("the thread timeline's script address matches the pattern the browser watches", () => {
+  assert.equal(SELECTION_URL_PATTERN, "t3code://app/assets/ReadOnlyThreadTimeline-*.js");
+  assert.ok(SELECTION_URL.test("t3code://app/assets/ReadOnlyThreadTimeline-CiBrpDmJ.js"));
+  assert.ok(!SELECTION_URL.test("t3code://app/assets/ReadOnlyThreadTimeline-a/evil.js"));
+  assert.ok(!SELECTION_URL.test("t3code://app/assets/main-GgskcymW.js"));
 });
