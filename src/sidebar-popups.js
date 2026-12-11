@@ -69,11 +69,33 @@ function patchGrowingTopTitles(source) {
   return { applied: true, source: patched };
 }
 
+const SELECTION_URL_PATTERN = "t3code://app/assets/ReadOnlyThreadTimeline-*.js";
+const SELECTION_URL = /^t3code:\/\/app\/assets\/ReadOnlyThreadTimeline-[^/]*\.js$/;
+const SELECTION_PLACEMENT = new RegExp(`\\(\\{\\.\\.\\.(${ID})\\.placement,(?=size:\\{width:(${ID})\\.offsetWidth,height:\\2\\.offsetHeight\\})`, "g");
+
+function centeredOverFirstLine(selection, toolbarWidth) {
+  const line = selection.sourceAnchor.range.getClientRects()[0] ?? selection.placement.selection;
+  return { anchorLeft: (line.left + line.right - toolbarWidth) / 2 };
+}
+
+function patchSelectionActions(source) {
+  const found = [...source.matchAll(SELECTION_PLACEMENT)];
+  if (found.length !== 1) return { applied: false, source, problem: `selection actions placement: ${found.length} matches` };
+  const [match] = found;
+  const [, selection, toolbar] = match;
+  const centered = `...(${centeredOverFirstLine})(${selection},${toolbar}.offsetWidth),`;
+  const at = match.index + match[0].length;
+  return { applied: true, source: source.slice(0, at) + centered + source.slice(at) };
+}
+
 module.exports = {
   CARDS_MARKER,
   CARDS_URL,
   CARDS_URL_PATTERNS,
   ROW_EDITOR_MARKER,
+  SELECTION_URL,
+  SELECTION_URL_PATTERN,
+  patchSelectionActions,
   patchBoringCardRows,
   patchGrowingTopTitles,
   patchCardAlignment,

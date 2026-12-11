@@ -9,7 +9,7 @@ const { execFileSync } = require("node:child_process");
 const { installedServerAsar, readInstalledChunks } = require("./installed-t3");
 const { URL_PATTERN, patchSidebarChunk, createWorkingShelfService } = require("../src/working-shelf");
 const { ROUTE_URL_PATTERN, patchHomeRoute } = require("../src/home-route");
-const { CARDS_MARKER, CARDS_URL_PATTERNS, ROW_EDITOR_MARKER, patchBoringCardRows, patchCardAlignment, patchGrowingTopTitles, patchSidebarPopups } = require("../src/sidebar-popups");
+const { CARDS_MARKER, CARDS_URL_PATTERNS, ROW_EDITOR_MARKER, SELECTION_URL_PATTERN, patchBoringCardRows, patchCardAlignment, patchGrowingTopTitles, patchSelectionActions, patchSidebarPopups } = require("../src/sidebar-popups");
 const { GROUPS_URL_PATTERN, patchHiddenProjectGroups, patchHiddenProjects } = require("../src/hidden-projects");
 const { ISSUE_ROW_MARKER, ISSUE_ROWS_URL_PATTERN, ROW_GLOBAL, patchCardRows, patchIssueRows } = require("../src/pull-request-rows");
 
@@ -777,6 +777,31 @@ test("the installed T3 Code's issue and pull request cards are recognized and st
   }
 });
 
+test("the installed T3 Code's actions on selected text are recognized, answered patched, and stay valid", async (t) => {
+  if (process.env.T3_CHECK_INSTALLED !== "1") return t.skip("set T3_CHECK_INSTALLED=1 to check the installed T3 Code");
+  const asarPath = installedServerAsar();
+  if (!asarPath) return t.skip("T3 Code is not installed here");
+  const [chunk] = readInstalledChunks(asarPath, /^ReadOnlyThreadTimeline-.*\.js$/);
+  assert.ok(chunk, "the installed T3 Code has a thread timeline script");
+  const result = patchSelectionActions(chunk.source);
+  assert.equal(result.applied, true, `${chunk.name}: ${result.problem}`);
+  const connection = fakeConnection({ body: chunk.source });
+  const logs = [];
+  await createWorkingShelfService({ send: connection.send, sections: () => OFF, log: (m) => logs.push(m) }).handlePaused(
+    paused({ request: { url: `t3code://app/assets/${chunk.name}` } }),
+  );
+  assert.equal(decode(connection.calls.at(-1).params.body), result.source);
+  assert.match(logs.join("\n"), /selected text open above the selection/);
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "t3-selection-"));
+  try {
+    const file = path.join(directory, "timeline.mjs");
+    fs.writeFileSync(file, result.source);
+    execFileSync(process.execPath, ["--check", file], { stdio: "pipe" });
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 // A stand-in for the browser's DevTools connection.
 function fakeConnection({ body = FIXTURE, failBody = false, failEnable = false } = {}) {
   const calls = [];
@@ -811,7 +836,7 @@ test("the browser watches T3 Code's main script and start route, and a refusal i
   assert.equal(await createWorkingShelfService({ send: ok.send, sections: () => WORKING }).enable(), true);
   assert.deepEqual(ok.calls[0], {
     method: "Fetch.enable",
-    params: { patterns: [URL_PATTERN, ROUTE_URL_PATTERN, ...CARDS_URL_PATTERNS, GROUPS_URL_PATTERN, ISSUE_ROWS_URL_PATTERN].map((urlPattern) => ({ urlPattern, resourceType: "Script", requestStage: "Response" })) },
+    params: { patterns: [URL_PATTERN, ROUTE_URL_PATTERN, ...CARDS_URL_PATTERNS, GROUPS_URL_PATTERN, ISSUE_ROWS_URL_PATTERN, SELECTION_URL_PATTERN].map((urlPattern) => ({ urlPattern, resourceType: "Script", requestStage: "Response" })) },
   });
   const refused = fakeConnection({ failEnable: true });
   const logs = [];

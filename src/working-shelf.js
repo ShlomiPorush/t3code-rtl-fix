@@ -34,9 +34,12 @@ const {
   CARDS_URL,
   CARDS_URL_PATTERNS,
   ROW_EDITOR_MARKER,
+  SELECTION_URL,
+  SELECTION_URL_PATTERN,
   patchBoringCardRows,
   patchGrowingTopTitles,
   patchCardAlignment,
+  patchSelectionActions,
   patchSidebarPopups,
 } = require("./sidebar-popups");
 const { ISSUE_ROW_MARKER, ISSUE_ROWS_URL, ISSUE_ROWS_URL_PATTERN, patchCardRows, patchIssueRows } = require("./pull-request-rows");
@@ -636,6 +639,12 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
     home: { name: "start page", isOn: home, patch: (text) => (home() ? patchHomeRoute(text, hidden()) : null), changed: "the Home page was added" },
     cards: { name: "card", isOn: () => true, patch: patchCards },
     issueRows: { name: "issue row", isOn: () => true, patch: (text) => applySteps(text, [issueRowStep]) },
+    selection: {
+      name: "selection actions",
+      isOn: () => true,
+      patch: patchSelectionActions,
+      changed: "the actions on selected text open above the selection",
+    },
     groups: {
       name: "project groups",
       isOn: () => hidden().length > 0,
@@ -647,7 +656,7 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
   async function enable() {
     try {
       await send("Fetch.enable", {
-        patterns: [URL_PATTERN, ROUTE_URL_PATTERN, ...CARDS_URL_PATTERNS, GROUPS_URL_PATTERN, ISSUE_ROWS_URL_PATTERN].map((urlPattern) => ({ urlPattern, resourceType: "Script", requestStage: "Response" })),
+        patterns: [URL_PATTERN, ROUTE_URL_PATTERN, ...CARDS_URL_PATTERNS, GROUPS_URL_PATTERN, ISSUE_ROWS_URL_PATTERN, SELECTION_URL_PATTERN].map((urlPattern) => ({ urlPattern, resourceType: "Script", requestStage: "Response" })),
       });
       return true;
     } catch (error) {
@@ -672,7 +681,9 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
           ? scripts.groups
           : ISSUE_ROWS_URL.test(url)
             ? scripts.issueRows
-            : scripts.sidebar;
+            : SELECTION_URL.test(url)
+              ? scripts.selection
+              : scripts.sidebar;
     try {
       if (!script.isOn() || params.responseStatusCode !== 200 || params.responseErrorReason) return await pass();
       const body = await send("Fetch.getResponseBody", { requestId });
