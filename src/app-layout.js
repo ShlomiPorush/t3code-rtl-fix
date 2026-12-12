@@ -1,6 +1,7 @@
 "use strict";
 
 const { mirrorCss } = require("./css-mirror");
+const { GROUP_LOOK_CLASS } = require("./working-shelf");
 
 const LAYOUT_KEY = "__t3RtlLayout";
 const LAYOUT_EVENT = "t3-rtl-layout";
@@ -71,6 +72,8 @@ const MINI_PLAYER_SELECTOR = "[data-preview-mini-player]";
 const MINI_PLAYER_GRIP_SELECTOR = `${MINI_PLAYER_SELECTOR} > .group`;
 
 // Rules that must win over T3 Code's own.
+const GROUP_MEMBER = 'li[data-thread-item]:has([data-sidebar-parent="shelf:working"], [data-sidebar-parent="shelf:done"])';
+
 const HIGH_CSS = `
 :root[data-t3-rtl-app="on"][data-t3-rtl-loading] body {
   visibility: hidden !important;
@@ -220,6 +223,70 @@ const HIGH_CSS = `
    right while the field is empty. */
 :root[data-t3-rtl-app="on"] [data-citation-comment-editor="true"] textarea:placeholder-shown {
   text-align: right !important;
+}
+
+li.${GROUP_LOOK_CLASS} {
+  height: 2.25rem;
+  padding-top: 0.25rem;
+}
+li.${GROUP_LOOK_CLASS} > button {
+  height: 100%;
+  gap: 0.5rem;
+  padding-inline: 0.375rem 0.625rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+li.${GROUP_LOOK_CLASS} > button > svg {
+  order: -1;
+}
+li.${GROUP_LOOK_CLASS} > button > span[aria-hidden] {
+  display: none;
+}
+li.${GROUP_LOOK_CLASS} > button > span:first-child {
+  flex: 1;
+}
+li.${GROUP_LOOK_CLASS} > button > span:not(:first-child, [aria-hidden]) {
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+ul:has(> li.${GROUP_LOOK_CLASS}) > ${GROUP_MEMBER} {
+  position: relative;
+  padding-inline-start: 1.25rem;
+}
+ul:has(> li.${GROUP_LOOK_CLASS}) > ${GROUP_MEMBER}::before,
+ul:has(> li.${GROUP_LOOK_CLASS}) > ${GROUP_MEMBER}::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0.75rem;
+  pointer-events: none;
+  opacity: 0.2;
+}
+ul:has(> li.${GROUP_LOOK_CLASS}) > ${GROUP_MEMBER}::before {
+  top: -1px;
+  bottom: 0;
+  width: 1px;
+  background: currentColor;
+}
+ul:has(> li.${GROUP_LOOK_CLASS}) > ${GROUP_MEMBER}::after {
+  top: 0;
+  width: 0.5rem;
+  height: calc(1.125rem + 1px);
+  border-inline-start: 1px solid currentColor;
+  border-block-end: 1px solid currentColor;
+  border-end-start-radius: 0.375rem;
+}
+ul:has(> li.${GROUP_LOOK_CLASS}) > ${GROUP_MEMBER}:not(:has(+ li[data-thread-item]))::before {
+  display: none;
+}
+${["working", "done"]
+  .flatMap((section) =>
+    ["before", "after"].map(
+      (side) =>
+        `ul:has(> li.${GROUP_LOOK_CLASS}):has(> li [data-sidebar-parent="shelf:${section}"][aria-current="page"]) > li[data-thread-item]:has([data-sidebar-parent="shelf:${section}"])::${side}`,
+    ),
+  )
+  .join(",\n")} {
+  opacity: 0.4;
 }
 `;
 

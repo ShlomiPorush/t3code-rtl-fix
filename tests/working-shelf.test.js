@@ -7,7 +7,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { installedServerAsar, readInstalledChunks } = require("./installed-t3");
-const { URL_PATTERN, patchSidebarChunk, createWorkingShelfService } = require("../src/working-shelf");
+const { URL_PATTERN, GROUP_LOOK_CLASS, GROUPS_MARKER, patchSidebarChunk, createWorkingShelfService } = require("../src/working-shelf");
 const { ROUTE_URL_PATTERN, patchHomeRoute } = require("../src/home-route");
 const { CARDS_MARKER, CARDS_URL_PATTERNS, ROW_EDITOR_MARKER, SELECTION_URL_PATTERN, patchBoringCardRows, patchCardAlignment, patchGrowingTopTitles, patchSelectionActions, patchSidebarPopups } = require("../src/sidebar-popups");
 const { GROUPS_URL_PATTERN, patchHiddenProjectGroups, patchHiddenProjects } = require("../src/hidden-projects");
@@ -137,15 +137,13 @@ test("with project folders, the Working header and rows move above Pinned; witho
   assert.deepEqual(patched.render(null, rows), original.render(null, rows));
 });
 
-test("with project folders, the first shelf at the bottom is Snoozed or Settled", () => {
+test("with project folders, Working has the group look and the first shelf at the bottom is Snoozed or Settled", () => {
   const { source } = patchSidebarChunk(FIXTURE, WORKING);
   const original = load(FIXTURE);
   const patched = load(source);
   const classes = (fn, folders, working, snoozed) => fn(folders, working, snoozed).map((header) => header.className);
-  // Folders: Working sits at the top, so it no longer pushes the shelves down.
-  assert.deepEqual(classes(patched.headers, [], [1], [1]), [undefined, "mt-auto", undefined]);
-  assert.deepEqual(classes(patched.headers, [], [1], []), [undefined, "mt-auto", "mt-auto"]);
-  // No folders: exactly as T3 Code has it.
+  assert.deepEqual(classes(patched.headers, [], [1], [1]), [GROUP_LOOK_CLASS, "mt-auto", undefined]);
+  assert.deepEqual(classes(patched.headers, [], [1], []), [GROUP_LOOK_CLASS, "mt-auto", "mt-auto"]);
   for (const [working, snoozed] of [[[1], [1]], [[], [1]], [[], []], [[1], []]]) {
     assert.deepEqual(classes(patched.headers, null, working, snoozed), classes(original.headers, null, working, snoozed));
   }
@@ -427,7 +425,7 @@ test("Done threads leave their folder for the section, latest first, below Worki
   assert.deepEqual(done.rows, ["done-header", "done:b", "done:a", "pinned-header", "pinned:p1", "active-placeholder", "active:c", "settled-placeholder"]);
   assert.deepEqual(done.keys, ["b", "a", "p1", "c"]);
   assert.deepEqual(done.sections, { p1: "pinned", a: "done", b: "done", c: "active" });
-  assert.deepEqual([done.header.label, done.header.count, done.header.shelf], ["Done|thread status", 2, "done"]);
+  assert.deepEqual([done.header.label, done.header.count, done.header.shelf, done.header.className], ["Done|thread status", 2, "done", GROUP_LOOK_CLASS]);
 
   const both = doneSidebar(BOTH).show(threads, { working: ["w"] });
   assert.deepEqual(both.rows.slice(0, 5), ["working-header", "working:w", "done-header", "done:b", "done:a"]);
@@ -575,7 +573,7 @@ test("T3 Code 0.1.14's sidebar gets the Done section, with T3 Code's own transla
   const done = doneSidebar(BOTH, DONE_FIXTURE_0_1_14).show(threads, { working: ["w"] });
   assert.deepEqual(done.rows.slice(0, 5), ["working-header", "working:w", "done-header", "done:b", "done:a"]);
   assert.deepEqual(done.keys, ["w", "b", "a", "p1", "c"]);
-  assert.deepEqual([done.header.label, done.header.count, done.header.shelf], ["Done|thread status", 2, "done"]);
+  assert.deepEqual([done.header.label, done.header.count, done.header.shelf, done.header.className], ["Done|thread status", 2, "done", GROUP_LOOK_CLASS]);
   const unread = doneSidebar(DONE, DONE_FIXTURE_0_1_14).show(threads);
   assert.deepEqual(unread.sections, { p1: "pinned", a: "done", b: "done", c: "active" });
   const untranslated = replaced(DONE_FIXTURE_0_1_14, [["$_tree:`Done`,context:`thread status`", "$_tree:`Done`,context:`thread`"]]);
@@ -619,7 +617,7 @@ test("T3 Code 0.1.15's sidebar, whose section headers end without a label, gets 
   const done = doneSidebar(BOTH, DONE_FIXTURE_0_1_15).show(threads, { working: ["w"] });
   assert.deepEqual(done.rows.slice(0, 5), ["working-header", "working:w", "done-header", "done:b", "done:a"]);
   assert.deepEqual(done.keys, ["w", "b", "a", "p1", "c"]);
-  assert.deepEqual([done.header.label, done.header.count, done.header.shelf], ["Done|thread status", 2, "done"]);
+  assert.deepEqual([done.header.label, done.header.count, done.header.shelf, done.header.className], ["Done|thread status", 2, "done", GROUP_LOOK_CLASS]);
 });
 
 const IN_0_1_16 = [
@@ -705,17 +703,158 @@ test("Done is refused unless each of its places is recognized, and Working is no
   }
 });
 
+const GROUP_INPUT =
+  "let ur;T2[57]!==Ac||T2[58]!==Un?(ur=Un===null?Ac:[],T2[57]=Ac,T2[58]=Un,T2[59]=ur):ur=T2[59];" +
+  "let fr;T2[60]===ur?fr=T2[61]:(fr=[`active`,ur],T2[60]=ur,T2[61]=fr);";
+const GROUP_PLACE = "R.push(l),R.push(...c)";
+const GROUPS_FIXTURE = replaced(DONE_FIXTURE_0_1_16, [
+  [
+    "=gK({projectScopeKey:0,...input});let t=[],",
+    "=gK({projectScopeKey:0,...input});const Ac=input.lists?.activeThreads??[],Tn=input.lists?.pinnedThreads??[],Ut=input.routeRowThreadKey,T2=[];" +
+      `${GROUP_INPUT}const xr=sk([[\`pinned\`,Tn],fr],Ut);let t=[],`,
+  ],
+  [
+    "let e=(e,t)=>e.flatMap(n=>{let r=GR.get(n);if(!r)return[n];return[r.id,n]}),g=0;",
+    "let e=(e,t)=>e.flatMap(e=>{let n=fK(e),r=xr.get(n);if(!r)return[{kind:`thread`,key:n,section:t}];let i=r.group.id;" +
+      "return[...r.members[0]===e?[{kind:`group`,key:r.id,section:t,group:i}]:[],{kind:`thread`,key:n,section:t,group:i,...r.collapsed&&n!==Ut?{hidden:!0}:{}}]}),g=0;",
+  ],
+  [
+    "let p={kind:`marker`,marker:`settled-placeholder`},z=[...r,p];Ki=z}",
+    "let p={kind:`marker`,marker:`settled-placeholder`},R=[{kind:`marker`,marker:`pinned-header`},...e(Tn,`pinned`),{kind:`marker`,marker:`pinned-divider`}],s;t[206]=Symbol.for(`react.memo_cache_sentinel`);" +
+      "t[203]!==Ac?(s=e(Ac,`active`),t[203]=Ac,t[205]=s):s=t[205];let c=s,l;" +
+      `if(t[206]===Symbol.for(\`react.memo_cache_sentinel\`)?(l={kind:\`marker\`,marker:\`active-placeholder\`},t[206]=l):l=t[206],${GROUP_PLACE},0){}let z=[...R,...r,p];Ki=z}`,
+  ],
+  [
+    "const rendered=[];for(let i of qi)if(i.kind===`thread`){if(Un!==null&&i.section===`active`)continue;rendered.push(i.key)}",
+    "const rendered=[];for(let i of qi)if(i.kind===`group`)rendered.push(i.key);else if(i.kind===`thread`){if(Un!==null&&i.section===`active`)continue;" +
+      "i.hidden||rendered.push(i.section+`:`+i.key)}else if(Un!==null&&i.marker===`active-placeholder`)rendered.push(`folders`);else rendered.push(i.marker)",
+  ],
+  ["return{Ji,rendered,headers,Gi,look,n,Jn,$n}}", "return{Ji,rendered,headers,Gi,look,n,Jn,$n,xr,Un,Ut}}"],
+  [
+    "function fK(e){return e.id??e}",
+    "function fK(e){return e.id??e}let COLLAPSED=new Set;" +
+      "function sk(sections){const i=new Map;for(const[sec,list]of sections){const by=new Map;for(const e of list)if(e.group){by.has(e.group.id)||by.set(e.group.id,[]);by.get(e.group.id).push(e)}" +
+      "for(const[id,members]of by){const c={id:`group:${sec}:${id}`,group:members[0].group,section:sec,members,collapsed:COLLAPSED.has(id)};for(const m of members)i.set(fK(m),c)}}return i}" +
+      `const GROUPS_MARKER=${JSON.stringify(GROUPS_MARKER)};`,
+  ],
+]);
+const GROUPS = { working: false, done: false, pinned: false, groups: true };
+
+function groupSidebar(sections, source = GROUPS_FIXTURE) {
+  const result = typeof source === "string" && sections ? patchSidebarChunk(source, sections) : { applied: true, source };
+  assert.equal(result.applied, true, result.problem);
+  const sidebar = new Function(`${result.source}\nreturn {GK,collapse(id){COLLAPSED.add(id)},commit(){for(const run of EFFECTS.splice(0))run()}};`)();
+  return {
+    source: result.source,
+    collapse: sidebar.collapse,
+    show(threads, { open = null, working = [], folders = [threads.map((item) => item.id)] } = {}) {
+      const lists = { pinnedThreads: ["p1"], activeThreads: threads, workingThreads: working, snoozedThreads: [], settledThreads: [] };
+      const input = { threads: [], routeRowThreadKey: open, folderGroups: folders && folders.map((ids) => ({ ids })), lists };
+      const workingRows = working.length ? [{ kind: "marker", marker: "working-header" }, ...working.map((key) => ({ kind: "thread", key, section: "working" }))] : [];
+      const drawn = sidebar.GK(input, workingRows, working, [], (value) => value || undefined, true, () => {});
+      sidebar.commit();
+      return {
+        rendered: drawn.rendered,
+        keys: drawn.Jn.filter((key) => key === open || !drawn.xr.get(key)?.collapsed),
+        folders: drawn.Un && drawn.Un.map((folder) => folder.threads.map((item) => item.id)),
+        sections: Object.fromEntries(drawn.$n),
+      };
+    },
+  };
+}
+const inGroup = (id, group, more = {}) => ended(id, "01", { lastVisitedAt: READ, group: { id: group }, ...more });
+const loose = (id, more = {}) => ended(id, "01", { lastVisitedAt: READ, ...more });
+
+test("with project folders, threads in a group leave their folder and their group draws between Pinned and the folders", () => {
+  const threads = [inGroup("g1a", "g1"), inGroup("g1b", "g1"), inGroup("g2a", "g2"), loose("x"), loose("y")];
+  for (const sections of [GROUPS, { ...BOTH, groups: true }]) {
+    const sidebar = groupSidebar(sections).show(threads, { folders: [["g1a", "x"], ["g1b", "g2a", "y"]] });
+    assert.deepEqual(sidebar.rendered, [
+      "pinned-header", "pinned:p1", "pinned-divider",
+      "group:active:g1", "active:g1a", "active:g1b", "group:active:g2", "active:g2a",
+      "folders", "settled-placeholder",
+    ]);
+    assert.deepEqual(sidebar.folders, [["x"], ["y"]]);
+    assert.deepEqual(sidebar.keys, ["p1", "g1a", "g1b", "g2a", "x", "y"]);
+  }
+});
+
+test("a collapsed group hides its threads, except the open one, from the rows and the keyboard", () => {
+  const threads = [inGroup("g1a", "g1"), inGroup("g1b", "g1"), loose("x")];
+  const sidebar = groupSidebar(GROUPS);
+  sidebar.collapse("g1");
+  const closed = sidebar.show(threads);
+  assert.deepEqual(closed.rendered.slice(3, 5), ["group:active:g1", "folders"]);
+  assert.deepEqual(closed.keys, ["p1", "x"]);
+  const open = sidebar.show(threads, { open: "g1b" });
+  assert.deepEqual(open.rendered.slice(3, 6), ["group:active:g1", "active:g1b", "folders"]);
+  assert.deepEqual(open.keys, ["p1", "g1b", "x"]);
+});
+
+test("a thread in a group that finishes or waits for an answer stays in its group, not in Done", () => {
+  const threads = [inGroup("g1a", "g1", { status: "input" }), inGroup("g1b", "g1", { lastVisitedAt: "2026-01-01T09:00:00Z" }), loose("x", { status: "input" })];
+  const sidebar = groupSidebar({ ...BOTH, groups: true }).show(threads);
+  assert.deepEqual(sidebar.rendered.slice(0, 7), ["done-header", "done:x", "pinned-header", "pinned:p1", "pinned-divider", "group:active:g1", "active:g1a"]);
+  assert.equal(sidebar.rendered[7], "active:g1b");
+  assert.deepEqual(sidebar.keys, ["x", "p1", "g1a", "g1b"]);
+  assert.deepEqual(sidebar.sections, { p1: "pinned", g1a: "active", g1b: "active", x: "done" });
+});
+
+test("without project folders, or with groups off, the rows are T3 Code's own", () => {
+  const threads = [inGroup("g1a", "g1"), loose("x"), inGroup("g1b", "g1")];
+  const original = groupSidebar(null, GROUPS_FIXTURE);
+  for (const sections of [GROUPS, { ...BOTH, groups: true }]) {
+    const patched = groupSidebar(sections).show(threads, { folders: null });
+    const own = original.show(threads, { folders: null });
+    assert.deepEqual(patched.rendered, own.rendered);
+    assert.deepEqual(patched.keys, own.keys);
+  }
+  const off = groupSidebar({ ...BOTH, groups: false }).show(threads);
+  assert.deepEqual(off.rendered.slice(3), ["folders", "settled-placeholder"], "T3 Code keeps active threads in their folders");
+  assert.deepEqual(off.folders, [["g1a", "x", "g1b"]]);
+});
+
+test("with groups alone, the rows keep T3 Code's look and the Working section stays T3 Code's", () => {
+  const { source } = groupSidebar(GROUPS);
+  assert.doesNotMatch(source, /`shelf:pinned`\]\.includes/);
+  assert.doesNotMatch(source, new RegExp(GROUP_LOOK_CLASS));
+  assert.match(source, /f=dp\(DK\)&&u===null/);
+});
+
+test("a group site that is missing or doubled turns off only the groups, and the folder call only Done and the groups", () => {
+  const broken = [
+    [GROUP_INPUT, GROUP_INPUT.replace("?Ac:[],", "?Ac:null,")],
+    [GROUP_INPUT, GROUP_INPUT + GROUP_INPUT],
+    [GROUP_PLACE, "R.push(...c),R.push(l)"],
+    ["s=e(Ac,`active`)", "s=e(Tn,`active`)"],
+  ];
+  for (const [site, change] of broken) {
+    const variant = replaced(GROUPS_FIXTURE, [[site, change]]);
+    for (const sections of [GROUPS, { ...BOTH, groups: true }]) {
+      const result = patchSidebarChunk(variant, sections);
+      assert.equal(result.applied, false, change);
+      assert.equal(result.part, "groups", change);
+    }
+    assert.equal(patchSidebarChunk(variant, BOTH).applied, true, change);
+  }
+  const call = replaced(GROUPS_FIXTURE, [["Wee(u,A,d).map(", "Wee(u,A).map("]]);
+  assert.equal(patchSidebarChunk(call, { ...BOTH, groups: true }).part, "done");
+  assert.equal(patchSidebarChunk(call, { working: true, done: false, groups: true }).part, "groups");
+  assert.equal(patchSidebarChunk(call, { working: true, done: false, groups: false }).applied, true);
+});
+
 test("the installed T3 Code's sidebar code is recognized and stays valid", (t) => {
   if (process.env.T3_CHECK_INSTALLED !== "1") return t.skip("set T3_CHECK_INSTALLED=1 to check the installed T3 Code");
   const asarPath = installedServerAsar();
   if (!asarPath) return t.skip("T3 Code is not installed here");
   const chunk = readInstalledChunks(asarPath, /^main-.*\.js$/).find((item) => item.source.includes("sidebarWorkingShelfEnabled}"));
   assert.ok(chunk, "the installed T3 Code has a main script with the sidebar");
-  for (const sections of [WORKING, DONE, PINNED, { ...BOTH, pinned: true }]) {
+  const groups = chunk.source.includes(GROUPS_MARKER);
+  for (const sections of [WORKING, DONE, PINNED, { ...BOTH, pinned: true }, ...(groups ? [GROUPS, { ...DONE, groups }] : [])]) {
     const alone = patchSidebarChunk(chunk.source, sections);
     assert.equal(alone.applied, true, `${chunk.name}: ${alone.problem}`);
   }
-  const shelf = patchSidebarChunk(chunk.source, BOTH);
+  const shelf = patchSidebarChunk(chunk.source, { ...BOTH, groups });
   assert.equal(shelf.applied, true, `${chunk.name}: ${shelf.problem}`);
   const popups = patchSidebarPopups(shelf.source);
   assert.equal(popups.applied, true, `${chunk.name}: ${popups.problem}`);
@@ -728,7 +867,7 @@ test("the installed T3 Code's sidebar code is recognized and stays valid", (t) =
   assert.equal(result.applied, true, `${chunk.name}: ${result.problem}`);
   const setting = /function ([\w$]+)\(e\)\{return e\.sidebarWorkingShelfEnabled\}/.exec(result.source)[1].replace(/\$/g, "\\$");
   assert.match(result.source, new RegExp(`folderGroups:[\\w$]+(?:,[\\w$]+:[\\w$]+)*\\}=e,(?:[\\w$]+=[^,;{}()]*,)*?[\\w$]+=[\\w$]+\\(${setting}\\),`));
-  assert.equal((result.source.match(/t3RtlFixHasFolders\$/g) || []).length, 7, "the flag is set once and read at the six added places");
+  assert.equal((result.source.match(/t3RtlFixHasFolders\$/g) || []).length, groups ? 8 : 7, "the flag is set once and read at each added place");
   assert.equal(
     (result.source.match(/`shelf:pinned`\]\.includes\([\w$]+\.navigationParent\)/g) || []).length,
     4,
@@ -957,6 +1096,36 @@ test("when only Done is not recognized, Working is still shown, and the log says
 const POPUP = "function popup(n,$,xt){return(0,$.jsx)(xt,{side:`right`,render:(0,$.jsx)(`button`,{type:`button`,\"aria-label\":n(`Settle thread`)})})}";
 const OFF = { working: false, done: false };
 const decode = (body) => Buffer.from(body, "base64").toString("utf8");
+
+test("a T3 Code with thread groups gets the groups with every switch off, and a part that is not recognized turns off alone", async () => {
+  const cases = [
+    { sections: OFF, body: GROUPS_FIXTURE, expected: GROUPS },
+    {
+      sections: { working: false, done: true },
+      body: replaced(GROUPS_FIXTURE, [["[b,x]=Ar(lK,!1,zo)", "[b,x]=Ar(lK,!0,zo)"]]),
+      expected: { working: false, done: false, groups: true },
+      log: /not recognized for Done/,
+    },
+    {
+      sections: BOTH,
+      body: replaced(GROUPS_FIXTURE, [[GROUP_PLACE, "R.push(...c),R.push(l)"]]),
+      expected: { ...BOTH, groups: false },
+      log: /not recognized for thread groups \(groups place: 0 matches\)/,
+    },
+    { sections: BOTH, body: DONE_FIXTURE_0_1_16, expected: { ...BOTH, groups: false } },
+  ];
+  for (const item of cases) {
+    const connection = fakeConnection({ body: item.body });
+    const logs = [];
+    await createWorkingShelfService({ send: connection.send, sections: () => item.sections, log: (m) => logs.push(m) }).handlePaused(paused());
+    const answer = connection.calls.at(-1);
+    assert.equal(answer.method, "Fetch.fulfillRequest", logs.join("\n"));
+    assert.equal(decode(answer.params.body), patchSidebarChunk(item.body, item.expected).source);
+    if (item.log) assert.match(logs.join("\n"), item.log);
+    else assert.doesNotMatch(logs.join("\n"), /sidebar code was not recognized/);
+  }
+  assert.ok(GROUPS_FIXTURE.includes(GROUPS_MARKER) && !DONE_FIXTURE_0_1_16.includes(GROUPS_MARKER));
+});
 
 test("the boring sidebar's folders show card rows only in a T3 Code with the row editor, and code that is not recognized is only logged", async () => {
   const serve = async (body, wanted = WORKING) => {

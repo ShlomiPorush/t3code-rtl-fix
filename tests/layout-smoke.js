@@ -54,6 +54,13 @@ const PAGE = `<!doctype html><html><head>
   <div id="align" class="text-left box">English text.</div>
   <div data-slot="sidebar"><button class="text-left" style="display: flex; width: 200px;"><span id="folder-name" class="truncate" dir="ltr" style="flex: 1;">alpha-proj</span></button></div>
   <button class="text-left" style="display: flex; width: 200px;"><span id="outside-name" class="truncate" dir="ltr" style="flex: 1;">alpha-proj</span></button>
+  <ul style="width: 200px;">
+    <li class="t3-rtl-fix-group-look"><button style="display: flex; width: 100%;"><span id="group-name">Done</span><span id="group-line" aria-hidden="true"></span><span id="group-count">2</span><svg id="group-chevron" width="8" height="8"></svg></button></li>
+    <li id="member-open" data-thread-item="a"><div data-sidebar-row="a" data-sidebar-parent="shelf:done" aria-current="page">A</div></li>
+    <li id="member-last" data-thread-item="b"><div data-sidebar-row="b" data-sidebar-parent="shelf:done">B</div></li>
+    <li data-thread-selection-safe=""></li>
+    <li id="folder-row" data-thread-item="c"><div data-sidebar-row="c" data-sidebar-parent="project:x">C</div></li>
+  </ul>
   <div id="sm" class="sm:pr-2 box"></div>
   <div id="inline" class="inline-pr box"></div>
   <div id="scripted-target" class="scripted-pl box"></div>
@@ -203,6 +210,16 @@ async function run(port) {
       align: s("align").textAlign,
       folderNameAlign: s("folder-name").textAlign,
       outsideNameAlign: s("outside-name").textAlign,
+      group: [
+        s("group-chevron").order, s("group-line").display, s("group-name").flexGrow, s("group-count").fontSize,
+        s("member-open").paddingInlineStart, s("member-open").paddingLeft, s("member-open").paddingRight,
+        getComputedStyle(document.getElementById("member-open"), "::before").display,
+        getComputedStyle(document.getElementById("member-open"), "::before").opacity,
+        getComputedStyle(document.getElementById("member-last"), "::before").display,
+        getComputedStyle(document.getElementById("member-last"), "::after").borderBottomStyle,
+        s("folder-row").paddingInlineStart,
+        getComputedStyle(document.getElementById("folder-row"), "::before").content,
+      ].join(" "),
       smLeft: s("sm").paddingLeft, smRight: s("sm").paddingRight,
       inlineLeft: s("inline").paddingLeft, inlineRight: s("inline").paddingRight,
       scriptedLeft: s("scripted-target").paddingLeft,
@@ -236,6 +253,8 @@ async function run(port) {
   })()`;
   const original = await evaluate(measure);
   check(original.mlLeft === "16px" && original.copies === 0 && original.disabled === 0, `Off state is not T3 Code's own: ${JSON.stringify(original)}`);
+  check(original.group === "-1 none 1 12px 20px 20px 0px block 0.4 none solid 0px none",
+    `Working and Done did not take the group look left to right: ${original.group}`);
 
   const slideSidebar = `(() => {
     const sidebar = document.getElementById("sidebar");
@@ -282,6 +301,8 @@ async function run(port) {
   check(on.rightOffset === 0, `left: 0 was not mirrored: ${JSON.stringify(on)}`);
   check(on.borderRight === "3px" && on.borderLeft === "0px", `The border was not mirrored: ${JSON.stringify(on)}`);
   check(on.align === "right", `A start-aligned English box did not sit on the right of the layout: ${on.align}`);
+  check(on.group === "-1 none 1 12px 20px 0px 20px block 0.4 none solid 0px none",
+    `Working and Done did not take the group look right to left: ${on.group}`);
   check(on.folderNameAlign === "right" && on.outsideNameAlign === "start",
     `A sidebar label that T3 Code turns left to right did not sit on the right, or a label outside the sidebar changed: ${JSON.stringify(on)}`);
   check(on.cardDir === "rtl" && on.cardTitleAlign === "right" && on.cardTextMarked,
