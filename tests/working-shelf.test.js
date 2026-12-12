@@ -9,6 +9,7 @@ const { execFileSync } = require("node:child_process");
 const { installedServerAsar, readInstalledChunks } = require("./installed-t3");
 const { URL_PATTERN, GROUP_LOOK_CLASS, GROUPS_MARKER, patchSidebarChunk, createWorkingShelfService } = require("../src/working-shelf");
 const { ROUTE_URL_PATTERN, patchHomeRoute } = require("../src/home-route");
+const { MENU_URL_PATTERN } = require("../src/page-menu");
 const { CARDS_MARKER, CARDS_URL_PATTERNS, ROW_EDITOR_MARKER, SELECTION_URL_PATTERN, patchBoringCardRows, patchCardAlignment, patchGrowingTopTitles, patchSelectionActions, patchSidebarPopups } = require("../src/sidebar-popups");
 const { GROUPS_URL_PATTERN, patchHiddenProjectGroups, patchHiddenProjects } = require("../src/hidden-projects");
 const { ISSUE_ROW_MARKER, ISSUE_ROWS_URL_PATTERN, ROW_GLOBAL, patchCardRows, patchIssueRows } = require("../src/pull-request-rows");
@@ -1032,7 +1033,7 @@ test("the browser watches T3 Code's main script and start route, and a refusal i
   assert.equal(await createWorkingShelfService({ send: ok.send, sections: () => WORKING }).enable(), true);
   assert.deepEqual(ok.calls[0], {
     method: "Fetch.enable",
-    params: { patterns: [URL_PATTERN, ROUTE_URL_PATTERN, ...CARDS_URL_PATTERNS, GROUPS_URL_PATTERN, ISSUE_ROWS_URL_PATTERN, SELECTION_URL_PATTERN].map((urlPattern) => ({ urlPattern, resourceType: "Script", requestStage: "Response" })) },
+    params: { patterns: [URL_PATTERN, ROUTE_URL_PATTERN, ...CARDS_URL_PATTERNS, GROUPS_URL_PATTERN, ISSUE_ROWS_URL_PATTERN, SELECTION_URL_PATTERN, MENU_URL_PATTERN].map((urlPattern) => ({ urlPattern, resourceType: "Script", requestStage: "Response" })) },
   });
   const refused = fakeConnection({ failEnable: true });
   const logs = [];

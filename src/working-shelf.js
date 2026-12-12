@@ -44,6 +44,7 @@ const {
 } = require("./sidebar-popups");
 const { ISSUE_ROW_MARKER, ISSUE_ROWS_URL, ISSUE_ROWS_URL_PATTERN, patchCardRows, patchIssueRows } = require("./pull-request-rows");
 const { GROUPS_URL, GROUPS_URL_PATTERN, patchHiddenProjectGroups, patchHiddenProjects } = require("./hidden-projects");
+const { MENU_URL, MENU_URL_PATTERN, patchPageMenu } = require("./page-menu");
 
 const ID = "[\\w$]+";
 const URL_PATTERN = "t3code://app/assets/main-*.js";
@@ -712,6 +713,7 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
       patch: patchSelectionActions,
       changed: "the actions on selected text open above the selection",
     },
+    menu: { name: "context menu", isOn: () => true, patch: patchPageMenu, changed: "right-click menus open in T3 Code's own menu" },
     groups: {
       name: "project groups",
       isOn: () => hidden().length > 0,
@@ -723,7 +725,7 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
   async function enable() {
     try {
       await send("Fetch.enable", {
-        patterns: [URL_PATTERN, ROUTE_URL_PATTERN, ...CARDS_URL_PATTERNS, GROUPS_URL_PATTERN, ISSUE_ROWS_URL_PATTERN, SELECTION_URL_PATTERN].map((urlPattern) => ({ urlPattern, resourceType: "Script", requestStage: "Response" })),
+        patterns: [URL_PATTERN, ROUTE_URL_PATTERN, ...CARDS_URL_PATTERNS, GROUPS_URL_PATTERN, ISSUE_ROWS_URL_PATTERN, SELECTION_URL_PATTERN, MENU_URL_PATTERN].map((urlPattern) => ({ urlPattern, resourceType: "Script", requestStage: "Response" })),
       });
       return true;
     } catch (error) {
@@ -750,7 +752,9 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
             ? scripts.issueRows
             : SELECTION_URL.test(url)
               ? scripts.selection
-              : scripts.sidebar;
+              : MENU_URL.test(url)
+                ? scripts.menu
+                : scripts.sidebar;
     try {
       if (!script.isOn() || params.responseStatusCode !== 200 || params.responseErrorReason) return await pass();
       const body = await send("Fetch.getResponseBody", { requestId });
