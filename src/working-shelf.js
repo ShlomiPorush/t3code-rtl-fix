@@ -270,9 +270,6 @@ function workingRowsIn(inHook, working) {
   return { workingRows: rows.match[1], expanded, openRow };
 }
 
-// The look of each row, which the row is rendered with: a row in a project
-// folder is a folder row, and a row in the Working, Pinned, or Active list is a
-// card. From T3 Code 0.1.16, a row in a thread group is an outline before that.
 function rowLookSite(source) {
   const rendered = (variant) => `;return\\(0,${ID}\\.jsx\\)\\(${ID},\\{(?:[^{}]*?,)?variant:\\${variant}[,}]`;
   const before0116 = single(
@@ -413,8 +410,6 @@ function patchSidebarChunk(source, sections) {
 
   const look = rowLookSite(source);
   if (look.problem) return unchanged(look.problem);
-  // The same row gets `shelf:working` as its navigation parent when it is in
-  // the Working list, which is how the row component tells a Working row.
   const parent = single(
     source,
     new RegExp(
@@ -430,15 +425,11 @@ function patchSidebarChunk(source, sections) {
     parent.match[2] !== look.section ||
     !look.match[0].endsWith(",") ||
     propsBetween === null ||
-    /[;{}]|\.jsxs?\)\(/.test(propsBetween.replace(/`[^`]*`/g, ""))
+    /[;{}]|\.jsxs?\)\(/.test(propsBetween)
   ) {
     return unchanged("working parent: not the rendered row's");
   }
 
-  // T3 Code's row component, for a row that is not a card: its folder flag A
-  // (a folder row, one or two lines, or from T3 Code 0.1.16 a row in a thread
-  // group), the project icon it hides in folder rows, cached by A, and the
-  // indent of folder rows under their folder.
   const flags = single(
     source,
     new RegExp(
@@ -498,11 +489,6 @@ function patchSidebarChunk(source, sections) {
   const handOffStart = rows.match.index + rows.match[0].indexOf("}let ");
   const handOff = { index: handOffStart, Q: rows.match[1], J: rows.match[2] };
 
-  // A folder row is a Working, Done, or pinned row only with this patch, so the
-  // row component needs no flag: a folder row with one of their parents shows
-  // its project icon, at full strength, in the place of the folder indent. The
-  // icon's cache key also records the parent, because a thread that moves
-  // between a section and its folder keeps the same row.
   const inSection = `([\`shelf:working\`,\`shelf:done\`,\`shelf:pinned\`].includes(${props}.navigationParent))`;
   const [cache, slot] = [icon.match[1], icon.match[2]];
   const a = folderFlag;
@@ -549,20 +535,15 @@ function patchSidebarChunk(source, sections) {
     { start: returnAt, end: returnAt, text: `,${DONE}` },
   ];
 
-  // The sections whose rows look like the rows in the project folders.
   const plain = ["working", ...(sections.done ? ["done"] : []), ...(sections.pinned ? ["pinned"] : [])];
   const isPlain = plain.map((name) => `${look.section}===\`${name}\``).join("||");
 
   const edits = [
     ...(sections.working ? workingEdits : []),
     ...(sections.done ? doneEdits : []),
-    // The project icon in section rows.
     { start: icon.match.index, end: icon.match.index + icon.match[0].length, text: iconText },
-    // No folder indent in section rows: the icon takes its place.
     { start: indentAt, end: indentEnd, text: `${a}&&!${inSection}&&\`ps-9\`)` },
     { start: flagEnd, end: flagEnd, text: `,${FOLDERS_FLAG}=${F}!==null` },
-    // Working threads first in the keyboard order when there are folders, then
-    // Done ones, of which there are none without folders.
     {
       start: keysStart,
       end: keys.match.index + keys.match[0].length,
@@ -577,14 +558,11 @@ function patchSidebarChunk(source, sections) {
         `}let ${handOff.Q}=${hasFolders}?${REORDER}(${rowList},${sections.done ? `${DONE}.items` : "[]"})` +
         `:${rowList},${handOff.J};`,
     },
-    // Section rows look like the rows in the project folders when there are
-    // folders: "n?" becomes "n||hasFolders&&(t===`working`||…)?",
     {
       start: look.folderAt,
       end: look.folderAt + `${look.folderParent}?`.length,
       text: `${look.folderParent}||${hasFolders}&&(${isPlain})?`,
     },
-    // and have their section as parent, for keyboard navigation and the icon.
     { start: parentAt, end: parentAt, text: `${hasFolders}&&(${isPlain})||` },
   ].sort((a, b) => a.start - b.start);
 
