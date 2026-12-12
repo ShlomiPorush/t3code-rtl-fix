@@ -22,7 +22,8 @@ running sessions keep running.
   open another thread, it returns to its folder. To put a thread back,
   use **Mark unread** in its menu.
 - A thread that finishes while it is open does not enter the section.
-- Pinned, snoozed, and settled threads stay where they are.
+- Pinned, snoozed, and settled threads stay where they are. A thread in one of
+  T3 Code's thread groups stays in its group.
 
 The option does not depend on the Working section. When a T3 Code update changes
 the code that only the Done section needs, the other sidebar changes still apply, and
