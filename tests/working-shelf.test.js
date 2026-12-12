@@ -63,7 +63,7 @@ function load(source) {
     rowsOf: (folders, list) => loaded.GK(folders, list, [], [], Y),
     render: (folders, list) => loaded.GK(folders, list, [], [], Y).rendered,
     headers: (folders, working, snoozed) => loaded.GK(folders, [], working, snoozed, Y).headers,
-    look: (folders, section, inFolder) => loaded.GK(folders, [], [], [], Y).look({}, section, inFolder),
+    look: (folders, section, inFolder, thread = {}) => loaded.GK(folders, [], [], [], Y).look(thread, section, inFolder),
     rowLook: loaded.rowLook,
   };
 }
@@ -622,6 +622,62 @@ test("T3 Code 0.1.15's sidebar, whose section headers end without a label, gets 
   assert.deepEqual([done.header.label, done.header.count, done.header.shelf], ["Done|thread status", 2, "done"]);
 });
 
+const IN_0_1_16 = [
+  ["bb0:{let e=0;if(!Gi&&e)", "bb0:{let e=(e,t)=>e.flatMap(n=>{let r=GR.get(n);if(!r)return[n];return[r.id,n]}),g=0;if(!Gi&&g)"],
+  [
+    "let r=1,a=n?ce?`folder-multiline`:`folder`:t===`active`||t===`pinned`||t===`working`?`card`:`slim`;",
+    "let r=1,o=t===`active`||t===`pinned`||t===`working`,c=GR.get(e),a=c?`outline`:n?ce?`folder-multiline`:`folder`:o?`card`:`slim`;",
+  ],
+  [
+    "variant:a,layout:xG,navigationParent:n??(",
+    "variant:a,lastInGroup:c?.collapsed===!0||c?.members.at(-1)===e,dragInGroup:c?(c.active?`settled`:null):null,layout:xG,section:t,navigationParent:c?.id??n??(",
+  ],
+  ["const ce=!1,", "const ce=!1,GR={get:e=>e?.grouped?{id:`group:1`,collapsed:!1,members:[e]}:void 0},"],
+  ["if(C!==`card`){let r=C===`folder-multiline`,a=C===`folder`||r,", "if(C!==`card`){let o=C===`outline`,r=C===`folder-multiline`||o,a=C===`folder`||r,"],
+  ["className:Y(Ft,r?", "className:Y(Ft,o&&Ft,r?"],
+  [",a&&`ps-9`)", ",o?`ps-3`:a&&`ps-9`)"],
+  ["&&`opacity-40 grayscale`)", "&&SO)"],
+  ["Lw=0,Ge=null,Ft=`row`", "Lw=0,Ge=null,SO=`opacity-40 grayscale`,Ft=`row`"],
+];
+const FIXTURE_0_1_16 = replaced(FIXTURE_0_1_15, IN_0_1_16);
+const DONE_FIXTURE_0_1_16 = replaced(DONE_FIXTURE_0_1_15, IN_0_1_16);
+
+test("T3 Code 0.1.16's sidebar, with thread groups and a helper that builds the rows, gets the same Working section", () => {
+  const result = patchSidebarChunk(FIXTURE_0_1_16, { working: true, done: false, pinned: true });
+  assert.equal(result.applied, true, result.problem);
+  const patched = load(result.source);
+  const folders = [{ threads: ["a1"] }];
+  assert.deepEqual(patched.gK(hookInput(folders)).orderedThreadKeys, ["w1", "w2", "p1", "a1", "s1", "d1"]);
+  assert.deepEqual(patched.gK(hookInput(null)).orderedThreadKeys, load(FIXTURE_0_1_16).gK(hookInput(null)).orderedThreadKeys);
+  assert.deepEqual(patched.rowsOf([], rows).Ji.slice(0, 4), ["working-header", "w1", "w2", "pinned-header"]);
+  assert.equal(patched.look([], "working"), "folder");
+  assert.equal(patched.look([], "working", undefined, { grouped: true }), "outline", "a thread in a group keeps T3 Code's group row");
+  const working = patched.rowLook([], "folder", { navigationParent: "shelf:working", isActive: false, project: "P" }, "settle");
+  assert.deepEqual(working.icon.children, { project: "P", fallbackProjects: null, className: "size-4" });
+  assert.doesNotMatch(working.row.className, /ps-9/);
+  const inFolder = patched.rowLook([], "folder", { navigationParent: "project:x", isActive: false, project: "P" }, "settle");
+  assert.equal(inFolder.icon, null);
+  assert.match(inFolder.row.className, /ps-9/);
+  const grouped = patched.rowLook([], "outline", { navigationParent: "group:1", isActive: false, project: "P" }, "settle");
+  assert.equal(grouped.icon, null);
+  assert.match(grouped.row.className, /ps-3/);
+  assert.doesNotMatch(grouped.row.className, /ps-9/);
+});
+
+test("T3 Code 0.1.16's sidebar gets the Done section", () => {
+  const threads = [ended("a", "01"), ended("b", "05"), ended("c", "03", { lastVisitedAt: READ })];
+  const done = doneSidebar(BOTH, DONE_FIXTURE_0_1_16).show(threads, { working: ["w"] });
+  assert.deepEqual(done.rows.slice(0, 5), ["working-header", "working:w", "done-header", "done:b", "done:a"]);
+  assert.deepEqual(done.keys, ["w", "b", "a", "p1", "c"]);
+});
+
+test("in T3 Code 0.1.16, a Working parent that is not a property of the rendered row is refused", () => {
+  const saved = replaced(FIXTURE_0_1_16, [["section:t,navigationParent:", "section:t,savednavigationParent:"]]);
+  assert.equal(patchSidebarChunk(saved, WORKING).applied, false);
+  const nested = replaced(FIXTURE_0_1_16, [["layout:xG,section:t,", "layout:xG,section:{t},"]]);
+  assert.equal(patchSidebarChunk(nested, WORKING).applied, false);
+});
+
 test("Done is refused unless each of its places is recognized, and Working is not", () => {
   const broken = [
     ["[b,x]=Ar(lK,!1,zo)", "[b,x]=Ar(lK,!0,zo)"],
@@ -736,7 +792,7 @@ test("the installed T3 Code's issue row is recognized in the one script that has
   if (process.env.T3_CHECK_INSTALLED !== "1") return t.skip("set T3_CHECK_INSTALLED=1 to check the installed T3 Code");
   const asarPath = installedServerAsar();
   if (!asarPath) return t.skip("T3 Code is not installed here");
-  const chunks = readInstalledChunks(asarPath, /^(?:main|LinkPullRequestDialog)-.*\.js$/).filter((item) => item.source.includes(ISSUE_ROW_MARKER));
+  const chunks = readInstalledChunks(asarPath, /^(?:main|LinkPullRequestDialog|collapsible)-.*\.js$/).filter((item) => item.source.includes(ISSUE_ROW_MARKER));
   assert.equal(chunks.length, 1, "one script has the issue row");
   const result = patchIssueRows(chunks[0].source);
   assert.equal(result.applied, true, `${chunks[0].name}: ${result.problem}`);
@@ -981,7 +1037,27 @@ test("T3 Code 0.1.15's cards, in a script shared with other parts, get their ali
   assert.equal(withoutCards.logs, "");
 });
 
-test("an issue row that is not recognized is only logged, and a main script without the row says nothing of it", async () => {
+test("T3 Code 0.1.16's shared script, which has both the cards and the issue row, gets the pull request row built from that row", async () => {
+  const issueRow = [
+    "function AV(n,l,v,S,O,k){let u;(u=ov(n.tracker));let T=(0,$.jsx)(`span`,{className:Hc,children:n.displayKey});",
+    "let E=l?.author?(0,$.jsx)(Fp,{actor:l.author,tooltip:!1}):null;let A=(0,$.jsx)(Uc,{number:T,title:v,status:S,meta:O,updatedAt:k});",
+    "return(0,$.jsx)(`a`,{className:ur(Gc,`px-2 hover:bg-accent/60 focus-visible:outline-2`),children:A})}",
+  ].join("\n");
+  const body = `var $={};function Uc(){}function Fp(){}function ur(){}function ov(){}var Gc=\`a\`,Hc=\`b\`;let l=c===\`right\`?{align:\`start\`}:{};\n${issueRow}\nexport{AV as a};`;
+  assert.ok(body.includes(CARDS_MARKER) && body.includes(ISSUE_ROW_MARKER));
+  const connection = fakeConnection({ body });
+  const logs = [];
+  await createWorkingShelfService({ send: connection.send, sections: () => OFF, log: (m) => logs.push(m) }).handlePaused(
+    paused({ request: { url: "t3code://app/assets/collapsible-W_gtMjcM.js" } }),
+  );
+  const served = decode(connection.calls.at(-1).params.body);
+  assert.match(served, new RegExp(`globalThis\\.${ROW_GLOBAL}=`));
+  assert.match(served, /\(c===`right`\|\|c===`left`\)\?\{align:`start`\}/);
+  assert.match(logs.join("\n"), /pull request cards show their rows like the issue cards/);
+  assert.match(logs.join("\n"), /cards keep their alignment/);
+});
+
+test("an issue row that is not recognized is only logged, and a script without the row says nothing of it", async () => {
   const serve = async (body, url) => {
     const connection = fakeConnection({ body });
     const logs = [];
@@ -994,7 +1070,7 @@ test("an issue row that is not recognized is only logged, and a main script with
   assert.match(unknownRow.logs, /issue row code was not recognized/);
   const noRow = await serve("let c=0;", dialog);
   assert.equal(noRow.last.method, "Fetch.continueRequest");
-  assert.match(noRow.logs, /issue row code was not recognized/);
+  assert.doesNotMatch(noRow.logs, /issue row/);
   const mainWithoutRow = await serve(`${FIXTURE}\n${POPUP}`, "t3code://app/assets/main-a.js");
   assert.doesNotMatch(mainWithoutRow.logs, /issue row/);
 });

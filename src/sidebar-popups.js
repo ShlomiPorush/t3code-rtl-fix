@@ -8,6 +8,7 @@ const SITES = [
   new RegExp(`side:\`right\`,render:\\(0,${ID}\\.jsx\\)\\(\`button\`,\\{type:\`button\`,"aria-label":${ID}\\((?:\`(?:Un-s|S)ettle thread\`|\\{\\$_hash:\`[0-9a-f]+\`,\\$_tree:\`(?:Un-s|S)ettle thread\`\\})\\)`, "g"),
   new RegExp(`onOpenPullRequest:${ID},side:\`right\`\\}`, "g"),
   new RegExp(`side:\`right\`,children:\\[\\(0,${ID}\\.jsx\\)\\(${ID},\\{links:[^{}]*?mountScope:\`sidebar-tooltip\``, "g"),
+  new RegExp(`issues:${ID}\\.issues\\?\\?\\[\\],(?:${ID}:${ID},)*side:\`right\`,onActivate:`, "g"),
 ];
 
 function patchSidebarPopups(source) {
@@ -42,7 +43,7 @@ function patchCardAlignment(source) {
 }
 
 const ROW_EDITOR_MARKER = "sidebarRowLayout";
-const FOLDER_ROW_KIND = new RegExp(`\\?${ID}\\?\`folder-multiline\`:\`folder\`:(?=${ID}===\`active\`)`, "g");
+const FOLDER_ROW_KIND = new RegExp(`\\?${ID}\\?\`folder-multiline\`:\`folder\`:(?=${ID}===\`active\`|${ID}\\?\`card\`:\`slim\`)`, "g");
 
 function patchBoringCardRows(source) {
   const found = [...source.matchAll(FOLDER_ROW_KIND)];

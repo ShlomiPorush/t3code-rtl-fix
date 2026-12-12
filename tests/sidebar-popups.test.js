@@ -61,6 +61,18 @@ test("outside the mirrored layout the popups keep T3 Code's side", () => {
   for (const layout of ["off", null]) assert.deepEqual(sidesIn(source, layout), T3_SIDES, String(layout));
 });
 
+test("T3 Code 0.1.16's issues badge, which passes its side to a component of its own, opens toward the conversation too", () => {
+  const badge = "(0,$.jsx)(uu,{render:(0,$.jsx)(Qn,{}),environmentId:S.environmentId,threadRef:E,issues:S.issues??[],liveStatus:I,onOpenList:Yt,side:`right`,onActivate:()=>{}}).side,";
+  const withBadge = POPUPS.replace(/\(0,\$\.jsxs\)\(iv,[^\n]*\n/, () => `${badge}\n`);
+  assert.notEqual(withBadge, POPUPS);
+  const result = patchSidebarPopups(withBadge);
+  assert.equal(result.applied, true, result.problem);
+  const document = { documentElement: { getAttribute: () => "on" } };
+  const sides = new Function("document", "S", "E", "I", "uu", `${result.source}\nreturn sidebarPopupSides;`)(document, { issues: [] }, null, true, "uu");
+  const jsx = (type, props) => props;
+  assert.deepEqual(sides((text) => text, { jsx, jsxs: jsx }, "xt", "pv", "iv", "jV", "Qn", () => {}, () => {}), ["left", "left", "left", "left", "left", "right", "left"]);
+});
+
 test("code without such popups, as in T3 Code 0.1.12, is left as it is", () => {
   const code = "let I=(0,$.jsx)(C,{side:`right`,align:`start`,sideOffset:4,children:F});";
   assert.deepEqual(patchSidebarPopups(code), { applied: false, source: code, problem: "no popup of a sidebar row opens to the right" });
@@ -110,6 +122,17 @@ test("the boring sidebar's folders show T3 Code's card rows, with or without its
   assert.equal(kind(false, "active", false), "card");
   assert.equal(kind(false, "settled", true), "slim");
   assert.equal(kindIn(ROW_KIND)(true, "folder", false), "folder");
+});
+
+test("in T3 Code 0.1.16, which gives a thread in a group its own row first, the folders show card rows and grouped threads keep theirs", () => {
+  const grouped = "function rowKind(n,t,pe,g){let o=t===`active`||t===`pinned`||t===`working`,c=g,m=c?`outline`:n?pe?`folder-multiline`:`folder`:o?`card`:`slim`;return m}";
+  const result = patchBoringCardRows(grouped);
+  assert.equal(result.applied, true, result.problem);
+  const kind = kindIn(result.source);
+  assert.equal(kind(true, "folder", false, null), "card");
+  assert.equal(kind(true, "folder", true, null), "card");
+  assert.equal(kind(true, "folder", false, { id: 1 }), "outline");
+  assert.equal(kind(false, "settled", false, null), "slim");
 });
 
 test("the row kind is changed only where it is found exactly once", () => {

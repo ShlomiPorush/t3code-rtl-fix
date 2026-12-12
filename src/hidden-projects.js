@@ -123,9 +123,13 @@ function patchHiddenProjects(source, hidden) {
   if (returned.problem) return unchanged(returned.problem);
   const hookAt = source.lastIndexOf("function ", returned.match.index);
   const hook = source.slice(hookAt, returned.match.index);
-  if (!/^function [\w$]+\(\)\{/.test(hook) || !hook.includes("`Add project`") || !hook.includes("`All projects`")) {
-    return unchanged("project groups: not the sidebar's hook");
-  }
+  const taken = single(
+    source,
+    new RegExp(`[,;]\\{projects:(${ID}),serverConfigs:${ID},projectGroups:${ID},environmentLabelById:${ID}(?:,[^{}]*)?\\}=(${ID})\\(\\)`),
+    "sidebar projects",
+  );
+  if (taken.problem) return unchanged(taken.problem);
+  if (!hook.startsWith(`function ${taken.match[2]}(){`)) return unchanged("project groups: not the sidebar's hook");
   const built = single(hook, new RegExp(`,${escapeId(returned.match[1])}=(${ID})\\(\\),`), "project groups builder");
   if (built.problem) return unchanged(built.problem);
   const builderName = escapeId(built.match[1]);
@@ -140,12 +144,6 @@ function patchHiddenProjects(source, hidden) {
   }
   const hideAt = builder.problem ? hookAt : builder.match.index;
 
-  const taken = single(
-    source,
-    new RegExp(`[,;]\\{projects:(${ID}),serverConfigs:${ID},projectGroups:${ID},environmentLabelById:${ID},`),
-    "sidebar projects",
-  );
-  if (taken.problem) return unchanged(taken.problem);
   const rows = single(
     source,
     new RegExp(
