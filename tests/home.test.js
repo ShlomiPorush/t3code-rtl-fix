@@ -973,6 +973,19 @@ test("a part of T3 Code that is not in its main script is taken from the route's
   assert.ok(page.having("t3h-letters").length > 0, "two candidates in one script are not guessed between");
 });
 
+test("T3 Code 0.1.16's project icon, which leaves the icon kinds to a helper of its own, is found by how it reads its props", () => {
+  const drawn = [];
+  const shared = {
+    ProjectIcon(e) {
+      "let n=Iq(e.project,e.className);if(e.defer)return 0";
+      drawn.push(e.project.id);
+      return null;
+    },
+  };
+  renderHome({ projects: [project("app", "o/app")], threads: [thread()], others: [shared] });
+  assert.ok(drawn.length > 0 && drawn.every((id) => id === "app"), JSON.stringify(drawn));
+});
+
 test("until T3 Code's side panel is found, a pull request goes to T3 Code's own link handler, and a modified click to GitHub", () => {
   const opened = [];
   const main = {

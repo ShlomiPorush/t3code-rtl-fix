@@ -162,6 +162,11 @@ const HIGH_CSS = `
   text-align: match-parent;
 }
 
+:root[data-t3-rtl-app="on"] [data-slot="sidebar"] :dir(rtl) > [dir="ltr"].truncate:dir(ltr) {
+  text-align: -webkit-match-parent;
+  text-align: match-parent;
+}
+
 /* A popup that T3 Code lets take its direction from its first text, such as
    a thread's hover card, is laid out with the app. Its first text is often an
    English project name, which would put its icons on the left. Each line

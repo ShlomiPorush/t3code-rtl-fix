@@ -52,6 +52,8 @@ const PAGE = `<!doctype html><html><head>
   <div id="pos" style="position: relative; width: 300px; height: 20px;"><div id="left" class="left-0" style="position: absolute; width: 10px; height: 10px;"></div></div>
   <div id="border" class="border-l box"></div>
   <div id="align" class="text-left box">English text.</div>
+  <div data-slot="sidebar"><button class="text-left" style="display: flex; width: 200px;"><span id="folder-name" class="truncate" dir="ltr" style="flex: 1;">alpha-proj</span></button></div>
+  <button class="text-left" style="display: flex; width: 200px;"><span id="outside-name" class="truncate" dir="ltr" style="flex: 1;">alpha-proj</span></button>
   <div id="sm" class="sm:pr-2 box"></div>
   <div id="inline" class="inline-pr box"></div>
   <div id="scripted-target" class="scripted-pl box"></div>
@@ -199,6 +201,8 @@ async function run(port) {
       leftOffset: Math.round(left.left - pos.left), rightOffset: Math.round(pos.right - left.right),
       borderLeft: s("border").borderLeftWidth, borderRight: s("border").borderRightWidth,
       align: s("align").textAlign,
+      folderNameAlign: s("folder-name").textAlign,
+      outsideNameAlign: s("outside-name").textAlign,
       smLeft: s("sm").paddingLeft, smRight: s("sm").paddingRight,
       inlineLeft: s("inline").paddingLeft, inlineRight: s("inline").paddingRight,
       scriptedLeft: s("scripted-target").paddingLeft,
@@ -278,6 +282,8 @@ async function run(port) {
   check(on.rightOffset === 0, `left: 0 was not mirrored: ${JSON.stringify(on)}`);
   check(on.borderRight === "3px" && on.borderLeft === "0px", `The border was not mirrored: ${JSON.stringify(on)}`);
   check(on.align === "right", `A start-aligned English box did not sit on the right of the layout: ${on.align}`);
+  check(on.folderNameAlign === "right" && on.outsideNameAlign === "start",
+    `A sidebar label that T3 Code turns left to right did not sit on the right, or a label outside the sidebar changed: ${JSON.stringify(on)}`);
   check(on.cardDir === "rtl" && on.cardTitleAlign === "right" && on.cardTextMarked,
     `A card with an automatic direction was not laid out right to left: ${JSON.stringify(on)}`);
   check(on.plainAutoDir === "ltr", `A line of text with an automatic direction lost its own direction: ${on.plainAutoDir}`);
