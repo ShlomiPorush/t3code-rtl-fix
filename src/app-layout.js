@@ -290,6 +290,12 @@ ${["working", "done"]
   .join(",\n")} {
   opacity: 0.4;
 }
+:root[data-t3-rtl-app="on"] [data-context-menu] [role^="menuitem"]:dir(rtl) {
+  text-align: right !important;
+}
+:root[data-t3-rtl-app="on"] [data-context-menu-chevron]:dir(rtl) {
+  scale: -1 1;
+}
 `;
 
 // Parts of the app that stay left to right inside the right-to-left layout:

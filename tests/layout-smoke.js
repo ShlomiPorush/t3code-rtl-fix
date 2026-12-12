@@ -61,6 +61,7 @@ const PAGE = `<!doctype html><html><head>
     <li data-thread-selection-safe=""></li>
     <li id="folder-row" data-thread-item="c"><div data-sidebar-row="c" data-sidebar-parent="project:x">C</div></li>
   </ul>
+  <div data-context-menu="true" role="menu"><button id="menu-item" role="menuitem" style="display: flex; text-align: left;"><span>Pin</span><svg id="menu-chevron" data-context-menu-chevron="true" width="8" height="8"></svg></button></div>
   <div id="sm" class="sm:pr-2 box"></div>
   <div id="inline" class="inline-pr box"></div>
   <div id="scripted-target" class="scripted-pl box"></div>
@@ -210,6 +211,7 @@ async function run(port) {
       align: s("align").textAlign,
       folderNameAlign: s("folder-name").textAlign,
       outsideNameAlign: s("outside-name").textAlign,
+      menu: [s("menu-item").textAlign, s("menu-chevron").scale].join(" "),
       group: [
         s("group-chevron").order, s("group-line").display, s("group-name").flexGrow, s("group-count").fontSize,
         s("member-open").paddingInlineStart, s("member-open").paddingLeft, s("member-open").paddingRight,
@@ -258,6 +260,7 @@ async function run(port) {
   })()`;
   const original = await evaluate(measure);
   check(original.mlLeft === "16px" && original.copies === 0 && original.disabled === 0, `Off state is not T3 Code's own: ${JSON.stringify(original)}`);
+  check(original.menu === "left none", `the context menu did not keep its sides left to right: ${original.menu}`);
   check(original.group === "-1 none 1 12px 20px 20px 0px block 0.4 none solid none/none,solid/none visible 0px none",
     `Working and Done did not take the group look left to right: ${original.group}`);
 
@@ -306,6 +309,7 @@ async function run(port) {
   check(on.rightOffset === 0, `left: 0 was not mirrored: ${JSON.stringify(on)}`);
   check(on.borderRight === "3px" && on.borderLeft === "0px", `The border was not mirrored: ${JSON.stringify(on)}`);
   check(on.align === "right", `A start-aligned English box did not sit on the right of the layout: ${on.align}`);
+  check(on.menu === "right -1 1", `the context menu did not turn right to left: ${on.menu}`);
   check(on.group === "-1 none 1 12px 20px 0px 20px block 0.4 none solid none/none,none/solid visible 0px none",
     `Working and Done did not take the group look right to left: ${on.group}`);
   check(on.folderNameAlign === "right" && on.outsideNameAlign === "start",

@@ -137,9 +137,13 @@ The whole app is mirrored, as in a right-to-left language:
 - The floating preview opens in the bottom left corner, and the conversation
   keeps room for it there. Dragging the preview or one of its edges moves it
   the way the pointer moves.
-- Right-click menus are drawn by Windows, not by the page, so they stay left
-  to right. T3 Code ships only the English language pack of its browser
-  engine, so a right-to-left language cannot be set for them.
+- T3 Code's right-click menus, such as the menu of a thread, a project, or a
+  link, open in the menu that T3 Code uses in a browser instead of the menu
+  that Windows draws, so they look like T3 Code's other menus. They are
+  mirrored too: a menu and its submenus open to the left, and the Left arrow
+  key opens a submenu. Without the layout, they open to the right, as in T3
+  Code. The menu of a text field, with its spelling suggestions, and the
+  menus in a pop-out window stay the menus that Windows draws.
 
 T3 Code itself is not changed. The fix reads T3 Code's stylesheets and adds a
 copy of each one in which every left or right side becomes the start or end
