@@ -252,31 +252,33 @@ li.${GROUP_LOOK_CLASS} > button > span:not(:first-child, [aria-hidden]) {
 ul:has(> li.${GROUP_LOOK_CLASS}) > ${GROUP_MEMBER} {
   position: relative;
   padding-inline-start: 1.25rem;
+  content-visibility: visible;
 }
 ul:has(> li.${GROUP_LOOK_CLASS}) > ${GROUP_MEMBER}::before,
 ul:has(> li.${GROUP_LOOK_CLASS}) > ${GROUP_MEMBER}::after {
   content: "";
   position: absolute;
+  top: -1px;
   inset-inline-start: 0.75rem;
   pointer-events: none;
   opacity: 0.2;
 }
 ul:has(> li.${GROUP_LOOK_CLASS}) > ${GROUP_MEMBER}::before {
-  top: -1px;
   bottom: 0;
   width: 1px;
   background: currentColor;
 }
 ul:has(> li.${GROUP_LOOK_CLASS}) > ${GROUP_MEMBER}::after {
-  top: 0;
   width: 0.5rem;
-  height: calc(1.125rem + 1px);
-  border-inline-start: 1px solid currentColor;
+  height: calc(1.125rem + 2px);
   border-block-end: 1px solid currentColor;
-  border-end-start-radius: 0.375rem;
 }
 ul:has(> li.${GROUP_LOOK_CLASS}) > ${GROUP_MEMBER}:not(:has(+ li[data-thread-item]))::before {
   display: none;
+}
+ul:has(> li.${GROUP_LOOK_CLASS}) > ${GROUP_MEMBER}:not(:has(+ li[data-thread-item]))::after {
+  border-inline-start: 1px solid currentColor;
+  border-end-start-radius: 0.375rem;
 }
 ${["working", "done"]
   .flatMap((section) =>

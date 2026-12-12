@@ -827,6 +827,7 @@ test("a group site that is missing or doubled turns off only the groups, and the
     [GROUP_INPUT, GROUP_INPUT + GROUP_INPUT],
     [GROUP_PLACE, "R.push(...c),R.push(l)"],
     ["s=e(Ac,`active`)", "s=e(Tn,`active`)"],
+    ["{kind:`thread`,key:n,section:t,group:i,", "{kind:`thread`,key:n,section:t,groupId:i,"],
   ];
   for (const [site, change] of broken) {
     const variant = replaced(GROUPS_FIXTURE, [[site, change]]);

@@ -315,7 +315,10 @@ function activeGroupSites(source, { folders, hasFolders }) {
     "groups place",
   );
   if (place.problem) return place;
-  if (place.match.index < input.match.index || hasFunction(source, input.match.index, place.match.index)) {
+  const rows = single(source, new RegExp(`\\{kind:\`thread\`,key:${ID},section:${ID},group:${ID}[,}]`), "group rows");
+  if (rows.problem) return rows;
+  const inOrder = input.match.index < rows.match.index && rows.match.index < place.match.index;
+  if (!inOrder || hasFunction(source, input.match.index, place.match.index)) {
     return { problem: "groups: not in one component" };
   }
   const [, , rowsOfActive, marker, pushes, list] = place.match;

@@ -217,6 +217,11 @@ async function run(port) {
         getComputedStyle(document.getElementById("member-open"), "::before").opacity,
         getComputedStyle(document.getElementById("member-last"), "::before").display,
         getComputedStyle(document.getElementById("member-last"), "::after").borderBottomStyle,
+        ["member-open", "member-last"].map((id) => {
+          const after = getComputedStyle(document.getElementById(id), "::after");
+          return after.borderLeftStyle + "/" + after.borderRightStyle;
+        }).join(","),
+        s("member-open").contentVisibility,
         s("folder-row").paddingInlineStart,
         getComputedStyle(document.getElementById("folder-row"), "::before").content,
       ].join(" "),
@@ -253,7 +258,7 @@ async function run(port) {
   })()`;
   const original = await evaluate(measure);
   check(original.mlLeft === "16px" && original.copies === 0 && original.disabled === 0, `Off state is not T3 Code's own: ${JSON.stringify(original)}`);
-  check(original.group === "-1 none 1 12px 20px 20px 0px block 0.4 none solid 0px none",
+  check(original.group === "-1 none 1 12px 20px 20px 0px block 0.4 none solid none/none,solid/none visible 0px none",
     `Working and Done did not take the group look left to right: ${original.group}`);
 
   const slideSidebar = `(() => {
@@ -301,7 +306,7 @@ async function run(port) {
   check(on.rightOffset === 0, `left: 0 was not mirrored: ${JSON.stringify(on)}`);
   check(on.borderRight === "3px" && on.borderLeft === "0px", `The border was not mirrored: ${JSON.stringify(on)}`);
   check(on.align === "right", `A start-aligned English box did not sit on the right of the layout: ${on.align}`);
-  check(on.group === "-1 none 1 12px 20px 0px 20px block 0.4 none solid 0px none",
+  check(on.group === "-1 none 1 12px 20px 0px 20px block 0.4 none solid none/none,none/solid visible 0px none",
     `Working and Done did not take the group look right to left: ${on.group}`);
   check(on.folderNameAlign === "right" && on.outsideNameAlign === "start",
     `A sidebar label that T3 Code turns left to right did not sit on the right, or a label outside the sidebar changed: ${JSON.stringify(on)}`);
