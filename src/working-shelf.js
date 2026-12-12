@@ -81,9 +81,14 @@ const FOLDERS_FLAG = "t3RtlFixHasFolders$";
 const DONE_HOOK = "t3RtlFixUseDone$";
 const DONE = "t3RtlFixDone$";
 
+const GROUP_LOOK_CLASS = "t3-rtl-fix-group-look";
+const GROUPS_MARKER = "t3code:sidebar:collapsed-groups";
+const PART_NAMES = { done: "Done", groups: "thread groups" };
+
 // How far after the start of the sidebar hook its row lists are built.
 const HOOK_WINDOW = 8000;
 const ROWS_DECLARATION_GAP = 2000;
+const ROWS_HELPER_LENGTH = 1000;
 
 // How far before a row's status label its thread's visits are read.
 const LABEL_WINDOW = 3000;
@@ -127,17 +132,11 @@ function doneHook({ status, unread, lastVisited, visits }) {
   );
 }
 
-function doneHookSites(source, { inHook, groups, activeThreads, folderList, expanded, openRow, hookAt }) {
+function doneHookSites(source, { inHook, call, groupsOn, expanded, openRow, hookAt }) {
   const stored = inHook("done state", new RegExp(`\\[${escapeId(expanded)},${ID}\\]=(${ID})\\(${ID},!1,(${ID})\\)`));
   if (stored.problem) return stored;
   const react = inHook("done react", new RegExp(`\\(0,(${ID})\\.useSyncExternalStore\\)`));
   if (react.problem) return react;
-  // A reused array would hide changes from T3 Code's cache of the rendered list.
-  const folders = inHook(
-    "done folders",
-    new RegExp(`[,;]${folderList}=(${groups})===null\\?null:${ID}\\(${groups},(${activeThreads}),${ID}\\)\\.map\\(`),
-  );
-  if (folders.problem) return folders;
   const keyOf = inHook("done keys", new RegExp(`orderedThreadKeys:${ID}\\.map\\((${ID})\\)`));
   if (keyOf.problem) return keyOf;
   const sectionOf = inHook("done sections", new RegExp(`,\\[${ID},\`settled\`\\](?=\\]\\)for\\()`));
@@ -183,21 +182,19 @@ function doneHookSites(source, { inHook, groups, activeThreads, folderList, expa
   const foreign = Object.keys(names).find((key) => !isModuleName(source, names[key]));
   if (foreign) return { problem: `done hook: ${foreign} is not a name of the module` };
 
-  const [, groupsName, activeName] = folders.match;
-  const activeAt = folders.match.index + folders.match[0].indexOf(`(${groupsName},${activeName},`) + `(${groupsName},`.length;
+  const [, groupsName, activeName] = call.match;
   const sectionsEnd = sectionOf.match.index + sectionOf.match[0].length;
   return {
     doneLabel: text.match[1],
     edits: [
       { start: hookAt, end: hookAt, text: doneHook(names) },
       {
-        start: folders.match.index + 1,
-        end: folders.match.index + 1,
+        start: call.match.index + 1,
+        end: call.match.index + 1,
         text:
-          `${DONE}=${DONE_HOOK}(${groupsName}===null?[]:${activeName},${keyOf.match[1]},${openRow},` +
+          `${DONE}=${DONE_HOOK}(${groupsName}===null?[]:${activeName}${groupsOn ? ".filter(e=>!e.group)" : ""},${keyOf.match[1]},${openRow},` +
           `${react.match[1]},${stored.match[1]},${stored.match[2]}),`,
       },
-      { start: activeAt + activeName.length, end: activeAt + activeName.length, text: `.filter(e=>!${DONE}.threads.includes(e))` },
       { start: sectionsEnd, end: sectionsEnd, text: `,[${DONE}.threads,\`done\`]` },
     ],
   };
@@ -243,7 +240,7 @@ function doneListSites(source, { folderList, from, doneLabel }) {
         start: header.match.index,
         end: header.match.index,
         text:
-          `case\`done-header\`:${list}.push((0,${jsx}.jsx)(${component},{marker:\`done-header\`,` +
+          `case\`done-header\`:${list}.push((0,${jsx}.jsx)(${component},{marker:\`done-header\`,className:\`${GROUP_LOOK_CLASS}\`,` +
           `label:${translate}(${doneLabel}),count:${DONE}.count,` +
           `toggle:{expanded:${DONE}.expanded,onToggle:${DONE}.toggle}},\`done-shelf-header\`));break${block ? ` ${block}` : ""};`,
       },
@@ -269,8 +266,78 @@ function workingRowsIn(inHook, working) {
   return { workingRows: rows.match[1], expanded, openRow };
 }
 
+function rowLookSite(source) {
+  const rendered = (variant) => `;return\\(0,${ID}\\.jsx\\)\\(${ID},\\{(?:[^{}]*?,)?variant:\\${variant}[,}]`;
+  const before0116 = single(
+    source,
+    new RegExp(
+      `[,;](${ID})=(${ID})\\?${ID}\\?\`folder-multiline\`:\`folder\`:(${ID})===\`active\`\\|\\|\\3===\`pinned\`\\|\\|\\3===\`working\`\\?\`card\`:\`slim\`` +
+        rendered(1),
+    ),
+    "row look",
+  );
+  if (!before0116.problem) {
+    const { match } = before0116;
+    return { match, folderParent: match[2], section: match[3], folderAt: match.index + 2 + match[1].length };
+  }
+  const grouped = single(
+    source,
+    new RegExp(
+      `[,;](${ID})=(${ID})===\`active\`\\|\\|\\2===\`pinned\`\\|\\|\\2===\`working\`,(${ID})=${ID}\\.get\\(${ID}\\),` +
+        `(${ID})=\\3\\?\`outline\`:(${ID})\\?${ID}\\?\`folder-multiline\`:\`folder\`:\\1\\?\`card\`:\`slim\`` +
+        rendered(4),
+    ),
+    "row look",
+  );
+  if (grouped.problem) return grouped;
+  const { match } = grouped;
+  return { match, folderParent: match[5], section: match[2], folderAt: match.index + match[0].indexOf("`outline`:") + "`outline`:".length };
+}
+
+function activeGroupSites(source, { folders, hasFolders }) {
+  const input = single(
+    source,
+    new RegExp(
+      `\\((${ID})=${escapeId(folders)}===null\\?(${ID}):\\[\\],` +
+        `(?=[^;]*;let ${ID};${ID}\\[\\d+\\]===\\1\\?${ID}=${ID}\\[\\d+\\]:\\(${ID}=\\[\`active\`,\\1\\])`,
+    ),
+    "groups of active threads",
+  );
+  if (input.problem) return input;
+  const active = input.match[2];
+  const place = single(
+    source,
+    new RegExp(
+      `\\((${ID})=${ID}\\(${escapeId(active)},\`active\`\\),[^;]*?;let (${ID})=\\1,(${ID});` +
+        `if\\(${ID}\\[\\d+\\]===Symbol\\.for\\(\`react\\.memo_cache_sentinel\`\\)\\?\\(\\3=\\{kind:\`marker\`,marker:\`active-placeholder\`\\},${ID}\\[\\d+\\]=\\3\\):\\3=${ID}\\[\\d+\\],` +
+        `((${ID})\\.push\\(\\3\\),\\5\\.push\\(\\.\\.\\.\\2\\))`,
+    ),
+    "groups place",
+  );
+  if (place.problem) return place;
+  const rows = single(source, new RegExp(`\\{kind:\`thread\`,key:${ID},section:${ID},group:${ID}[,}]`), "group rows");
+  if (rows.problem) return rows;
+  const inOrder = input.match.index < rows.match.index && rows.match.index < place.match.index;
+  if (!inOrder || hasFunction(source, input.match.index, place.match.index)) {
+    return { problem: "groups: not in one component" };
+  }
+  const [, , rowsOfActive, marker, pushes, list] = place.match;
+  const pushesAt = place.match.index + place.match[0].length - pushes.length;
+  const inputAt = input.match.index + 1 + input.match[1].length + 1;
+  return {
+    edits: [
+      { start: inputAt, end: input.match.index + input.match[0].length - 1, text: active },
+      {
+        start: pushesAt,
+        end: pushesAt + pushes.length,
+        text: `${hasFolders}?(${list}.push(...${rowsOfActive}),${list}.push(${marker})):(${pushes})`,
+      },
+    ],
+  };
+}
+
 function patchSidebarChunk(source, sections) {
-  const unchanged = (problem) => ({ source, applied: false, problem });
+  const unchanged = (problem, part) => ({ source, applied: false, problem, ...(part ? { part } : {}) });
   if (typeof source !== "string") return unchanged("not text");
 
   const selector = single(source, new RegExp(`function (${ID})\\(e\\)\\{return e\\.sidebarWorkingShelfEnabled\\}`), "setting");
@@ -305,22 +372,26 @@ function patchSidebarChunk(source, sections) {
   const shown = workingRowsIn(inHook, lists.workingThreads);
   if (shown.problem) return unchanged(shown.problem);
   const { workingRows } = shown;
+  const callPart = sections.done ? "done" : sections.groups ? "groups" : null;
+  const call = callPart
+    ? inHook("folder call", new RegExp(`[,;]${folderList}=(${groups})===null\\?null:${ID}\\(${groups},(${lists.activeThreads}),${ID}\\)\\.map\\(`))
+    : null;
+  if (call?.problem) return unchanged(call.problem, callPart);
   const doneHooked = sections.done
     ? doneHookSites(source, {
         inHook,
-        groups,
-        activeThreads: lists.activeThreads,
-        folderList,
+        call,
+        groupsOn: sections.groups,
         expanded: shown.expanded,
         openRow: shown.openRow,
         hookAt: selector.match.index,
       })
     : { edits: [] };
-  if (doneHooked.problem) return unchanged(doneHooked.problem);
+  if (doneHooked.problem) return unchanged(doneHooked.problem, "done");
   const keys = inHook(
     "keys",
     new RegExp(
-      `[,;](${ID})=\\[(\\.\\.\\.${lists.pinnedThreads},\\.\\.\\.${folderList}===null\\?${lists.activeThreads}:${folderList}\\.flatMap\\(${ID}\\),)` +
+      `[,;](${ID})=\\[(\\.\\.\\.${lists.pinnedThreads},\\.\\.\\.${folderList}===null\\?${lists.activeThreads}:)(${folderList}\\.flatMap\\(${ID}\\)),` +
         `\\.\\.\\.${escapeId(workingRows)},`,
     ),
   );
@@ -344,7 +415,7 @@ function patchSidebarChunk(source, sections) {
     source,
     new RegExp(
       `\\blet ((?:[^;{}()\`'"]*?,)?(${ID})=(${ID})!==null&&\\3\\.length>0),(?:${ID}=[^]{0,${ROWS_DECLARATION_GAP}}?,)?(${ID});` +
-        `(?=${ID}:\\{let ${ID}=${ID};if\\(!\\2&&)`,
+        `(?=${ID}:\\{let ${ID}=(?:${ID}|\\(${ID},${ID}\\)=>[^]{0,${ROWS_HELPER_LENGTH}}?);if\\(!\\2&&)`,
     ),
     "rows",
   );
@@ -360,7 +431,7 @@ function patchSidebarChunk(source, sections) {
     "rows hand-off",
   );
   if (rows.problem) return unchanged(rows.problem);
-  const render = single(source, new RegExp(`if\\(${escapeId(F)}!==null&&${ID}\\.section===\`active\`\\)continue`), "render");
+  const render = single(source, new RegExp(`if\\(${escapeId(F)}!==null&&(${ID})\\.section===\`active\`\\)continue`), "render");
   if (render.problem) return unchanged(render.problem);
 
   // The spacing that keeps the shelves at the bottom of the sidebar.
@@ -379,55 +450,44 @@ function patchSidebarChunk(source, sections) {
   );
   if (settled.problem) return unchanged(settled.problem);
 
-  // The look of each row, which the row is rendered with: a row in a project
-  // folder is a folder row, and a row in the Working, Pinned, or Active list
-  // is a card.
-  const look = single(
-    source,
-    new RegExp(
-      `[,;](${ID})=(${ID})\\?${ID}\\?\`folder-multiline\`:\`folder\`:(${ID})===\`active\`\\|\\|\\3===\`pinned\`\\|\\|\\3===\`working\`\\?\`card\`:\`slim\`` +
-        `;return\\(0,${ID}\\.jsx\\)\\(${ID},\\{(?:[^{}]*?,)?variant:\\1[,}]`,
-    ),
-    "row look",
-  );
+  const look = rowLookSite(source);
   if (look.problem) return unchanged(look.problem);
-  const lookStart = look.match.index + 1 + look.match[1].length;
-  // The same row gets `shelf:working` as its navigation parent when it is in
-  // the Working list, which is how the row component tells a Working row.
   const parent = single(
     source,
-    new RegExp(`navigationParent:(${ID})\\?\\?\\((${ID})===\`working\`(?:\\|\\|\\2===\`\\w+\`)*\\?\`shelf:\\$\\{\\2\\}\`:void 0\\)[,}]`),
+    new RegExp(
+      `(?<=[{,])navigationParent:(?:${ID}\\?\\.id\\?\\?)?(${ID})\\?\\?\\((${ID})===\`working\`(?:\\|\\|\\2===\`\\w+\`)*\\?\`shelf:\\$\\{\\2\\}\`:void 0\\)[,}]`,
+    ),
     "working parent",
   );
   if (parent.problem) return unchanged(parent.problem);
   const lookEnd = look.match.index + look.match[0].length;
   const propsBetween = parent.match.index >= lookEnd ? source.slice(lookEnd, parent.match.index) : null;
   if (
-    parent.match[1] !== look.match[2] ||
-    parent.match[2] !== look.match[3] ||
+    parent.match[1] !== look.folderParent ||
+    parent.match[2] !== look.section ||
     !look.match[0].endsWith(",") ||
     propsBetween === null ||
-    !new RegExp(`^(?:${ID}:${ID},)*$`).test(propsBetween)
+    /[;{}]|\.jsxs?\)\(/.test(propsBetween)
   ) {
     return unchanged("working parent: not the rendered row's");
   }
 
-  // T3 Code's row component, for a row that is not a card: its folder flag A
-  // (a folder row, one or two lines), the project icon it hides in folder
-  // rows, cached by A, and the indent of folder rows under their folder.
   const flags = single(
     source,
-    new RegExp(`if\\((${ID})!==\`card\`\\)\\{let (${ID})=\\1===\`folder-multiline\`,(${ID})=\\1===\`folder\`\\|\\|\\2,`),
+    new RegExp(
+      `if\\((${ID})!==\`card\`\\)\\{let (?:(${ID})=\\1===\`outline\`,)?(${ID})=\\1===\`folder-multiline\`(?:\\|\\|\\2)?,(${ID})=\\1===\`folder\`\\|\\|\\3,`,
+    ),
     "row flags",
   );
   if (flags.problem) return unchanged(flags.problem);
-  const A = escapeId(flags.match[3]);
+  const [, , outline, twoLines, folderFlag] = flags.match;
+  const A = escapeId(folderFlag);
   const icon = single(
     source,
     new RegExp(
       `(${ID})\\[(\\d+)\\]!==${A}\\|\\|(?:\\1\\[\\d+\\]!==${ID}\\|\\|)*\\1\\[\\d+\\]!==(${ID})\\.isActive\\|\\|\\1\\[\\d+\\]!==\\3\\.project\\|\\|\\1\\[\\d+\\]!==(${ID})\\?` +
         `\\(${ID}=${A}\\?null:\\(0,${ID}\\.jsx\\)\\(\`span\`,\\{className:${ID}\\(\`flex shrink-0 items-center transition-opacity\`,` +
-        `\\(!\\3\\.isActive\\|\\|\\4===\`unsettle\`\\)&&\`[^\`]*\`\\),` +
+        `\\(!\\3\\.isActive\\|\\|\\4===\`unsettle\`\\)&&(?:\`[^\`]*\`|${ID})\\),` +
         `children:\\3\\.project\\?\\(0,${ID}\\.jsx\\)\\(${ID},\\{project:\\3\\.project,(?:${ID}:${ID},)*className:\`size-4\`\\}\\):null\\}\\),\\1\\[\\2\\]=${A},`,
     ),
     "row icon",
@@ -437,7 +497,11 @@ function patchSidebarChunk(source, sections) {
   const indent = single(
     source,
     new RegExp(
-      `"data-sidebar-parent":(${ID})\\.navigationParent,[^{}]*?className:${ID}\\(${ID},${escapeId(flags.match[2])}\\?\`[^\`]*\`:\`[^\`]*\`,${A}&&\`ps-9\`\\)`,
+      `"data-sidebar-parent":(${ID})\\.navigationParent,[^{}]*?className:${ID}\\(${ID},` +
+        (outline ? `${escapeId(outline)}&&${ID},` : "") +
+        `${escapeId(twoLines)}\\?\`[^\`]*\`:\`[^\`]*\`,` +
+        (outline ? `${escapeId(outline)}\\?\`ps-3\`:` : "") +
+        `${A}&&\`ps-9\`\\)`,
     ),
     "row indent",
   );
@@ -453,7 +517,7 @@ function patchSidebarChunk(source, sections) {
   if (hasFunction(source, declared.match.index, Math.max(...componentSites))) return unchanged("rows: not in one component");
 
   const doneListed = sections.done ? doneListSites(source, { folderList: F, from: declared.match.index, doneLabel: doneHooked.doneLabel }) : { edits: [] };
-  if (doneListed.problem) return unchanged(doneListed.problem);
+  if (doneListed.problem) return unchanged(doneListed.problem, "done");
 
   // Whether there are project folders is recorded in the statement where
   // T3 Code itself reads them, in a name of the patch's own that no minified
@@ -463,18 +527,18 @@ function patchSidebarChunk(source, sections) {
   // section's sites.
   const hasFolders = `(()=>{try{return ${FOLDERS_FLAG}===!0}catch{return!1}})()`;
 
+  const grouped = sections.groups ? activeGroupSites(source, { folders: F, hasFolders }) : { edits: [] };
+  if (grouped.problem) return unchanged(grouped.problem, "groups");
+  const renderEnd = render.match.index + render.match[0].length - ")continue".length;
+  const groupEdits = [...grouped.edits, { start: renderEnd, end: renderEnd, text: `&&!${render.match[1]}.group` }];
+
   // The rows hand-off: "}let Q=K,J;" becomes "}let Q=hasFolders?reorder(K):K,J;".
   const handOffStart = rows.match.index + rows.match[0].indexOf("}let ");
   const handOff = { index: handOffStart, Q: rows.match[1], J: rows.match[2] };
 
-  // A folder row is a Working, Done, or pinned row only with this patch, so the
-  // row component needs no flag: a folder row with one of their parents shows
-  // its project icon, at full strength, in the place of the folder indent. The
-  // icon's cache key also records the parent, because a thread that moves
-  // between a section and its folder keeps the same row.
   const inSection = `([\`shelf:working\`,\`shelf:done\`,\`shelf:pinned\`].includes(${props}.navigationParent))`;
   const [cache, slot] = [icon.match[1], icon.match[2]];
-  const a = flags.match[3];
+  const a = folderFlag;
   const iconParts = [
     [`${cache}[${slot}]!==${a}||`, `${cache}[${slot}]!==""+${a}+${inSection}||`],
     [`=${a}?null:`, `=${a}&&!${inSection}?null:`],
@@ -486,7 +550,7 @@ function patchSidebarChunk(source, sections) {
     if (iconText.split(from).length !== 2) return unchanged("row icon: not read once");
     iconText = iconText.replace(from, () => to);
   }
-  const indentFrom = `,${a}&&\`ps-9\`)`;
+  const indentFrom = `${a}&&\`ps-9\`)`;
   const indentAt = indent.match.index + indent.match[0].length - indentFrom.length;
 
   const workingEdits = [
@@ -496,7 +560,7 @@ function patchSidebarChunk(source, sections) {
     {
       start: working.match.index,
       end: working.match.index + working.match[0].length,
-      text: `marker:\`working-header\`,className:${hasFolders}?void 0:\`mt-auto\``,
+      text: `marker:\`working-header\`,className:${hasFolders}?\`${GROUP_LOOK_CLASS}\`:\`mt-auto\``,
     },
     {
       start: snoozed.match.index,
@@ -511,33 +575,44 @@ function patchSidebarChunk(source, sections) {
   ];
 
   const returnAt = returned.match.index + returned.match[0].lastIndexOf(",orderedThreadKeys:");
-  const parentAt = parent.match.index + `navigationParent:${parent.match[1]}??(`.length;
+  const parentAt = parent.match.index + parent.match[0].indexOf(`${parent.match[1]}??(`) + `${parent.match[1]}??(`.length;
   const doneEdits = [
     ...doneHooked.edits,
     ...doneListed.edits,
     { start: returnAt, end: returnAt, text: `,${DONE}` },
   ];
 
-  // The sections whose rows look like the rows in the project folders.
   const plain = ["working", ...(sections.done ? ["done"] : []), ...(sections.pinned ? ["pinned"] : [])];
-  const isPlain = plain.map((name) => `${look.match[3]}===\`${name}\``).join("||");
+  const isPlain = plain.map((name) => `${look.section}===\`${name}\``).join("||");
+
+  const lookEdits = [
+    { start: icon.match.index, end: icon.match.index + icon.match[0].length, text: iconText },
+    { start: indentAt, end: indentEnd, text: `${a}&&!${inSection}&&\`ps-9\`)` },
+    {
+      start: look.folderAt,
+      end: look.folderAt + `${look.folderParent}?`.length,
+      text: `${look.folderParent}||${hasFolders}&&(${isPlain})?`,
+    },
+    { start: parentAt, end: parentAt, text: `${hasFolders}&&(${isPlain})||` },
+  ];
+  const folderThreads = sections.groups ? `[...${call.match[2]}.filter(e=>e.group),...${keys.match[3]}]` : keys.match[3];
+  const hidden = [...(sections.done ? [`!${DONE}.threads.includes(e)`] : []), ...(sections.groups ? ["!e.group"] : [])];
+  const callArguments = call && `(${call.match[1]},${call.match[2]}`;
+  const callActiveEnd = call && call.match.index + call.match[0].indexOf(`${callArguments},`) + callArguments.length;
 
   const edits = [
     ...(sections.working ? workingEdits : []),
     ...(sections.done ? doneEdits : []),
-    // The project icon in section rows.
-    { start: icon.match.index, end: icon.match.index + icon.match[0].length, text: iconText },
-    // No folder indent in section rows: the icon takes its place.
-    { start: indentAt, end: indentEnd, text: `,${a}&&!${inSection}&&\`ps-9\`)` },
+    ...(sections.groups ? groupEdits : []),
+    ...(sections.working || sections.done || sections.pinned ? lookEdits : []),
+    ...(hidden.length > 0 ? [{ start: callActiveEnd, end: callActiveEnd, text: `.filter(e=>${hidden.join("&&")})` }] : []),
     { start: flagEnd, end: flagEnd, text: `,${FOLDERS_FLAG}=${F}!==null` },
-    // Working threads first in the keyboard order when there are folders, then
-    // Done ones, of which there are none without folders.
     {
       start: keysStart,
       end: keys.match.index + keys.match[0].length,
       text:
         `=[...${folders.match[1]}!==null?${workingRows}:[],${sections.done ? `...${DONE}.rows,` : ""}` +
-        `${keys.match[2]}...${folders.match[1]}!==null?[]:${workingRows},`,
+        `${keys.match[2]}${folderThreads},...${folders.match[1]}!==null?[]:${workingRows},`,
     },
     {
       start: handOff.index,
@@ -546,15 +621,6 @@ function patchSidebarChunk(source, sections) {
         `}let ${handOff.Q}=${hasFolders}?${REORDER}(${rowList},${sections.done ? `${DONE}.items` : "[]"})` +
         `:${rowList},${handOff.J};`,
     },
-    // Section rows look like the rows in the project folders when there are
-    // folders: "a=n?" becomes "a=n||hasFolders&&(t===`working`||…)?",
-    {
-      start: lookStart,
-      end: lookStart + `=${look.match[2]}?`.length,
-      text: `=${look.match[2]}||${hasFolders}&&(${isPlain})?`,
-    },
-    // and have their section as parent, for keyboard navigation and the icon.
-    { start: parentAt, end: parentAt, text: `${hasFolders}&&(${isPlain})||` },
   ].sort((a, b) => a.start - b.start);
 
   for (let i = 1; i < edits.length; i += 1) {
@@ -585,15 +651,15 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
     log(`T3 Code's scripts: ${message}`);
   };
 
-  const isOn = (wanted) => wanted.working || wanted.done || wanted.pinned;
+  const isOn = (wanted) => wanted.working || wanted.done || wanted.pinned || wanted.groups;
 
   function patchSidebar(text, wanted) {
     const result = patchSidebarChunk(text, wanted);
-    if (!result.applied && wanted.done && (wanted.working || wanted.pinned)) {
-      logOnce(`T3 Code's sidebar code was not recognized for Done (${result.problem})`);
-      return patchSidebarChunk(text, { ...wanted, done: false });
-    }
-    return result;
+    if (result.applied || !result.part) return result;
+    const rest = { ...wanted, [result.part]: false };
+    if (!isOn(rest)) return result;
+    logOnce(`T3 Code's sidebar code was not recognized for ${PART_NAMES[result.part]} (${result.problem})`);
+    return patchSidebar(text, rest);
   }
   function applySteps(text, steps) {
     let result = { applied: false, source: text, changed: [] };
@@ -611,7 +677,7 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
   const issueRowStep = { name: "issue row", patch: patchIssueRows, changed: pullRequestRows };
   function patchMain(text) {
     const rowEditor = text.includes(ROW_EDITOR_MARKER);
-    const wanted = rowEditor ? { ...sections(), pinned: false } : sections();
+    const wanted = { ...sections(), ...(rowEditor ? { pinned: false } : {}), groups: text.includes(GROUPS_MARKER) };
     return applySteps(text, [
       ...(isOn(wanted) ? [{ name: "sidebar", patch: (code) => patchSidebar(code, wanted), changed: "changed in the boring sidebar" }] : []),
       { name: "sidebar popup", patch: patchSidebarPopups, changed: "the sidebar's popups open toward the conversation" },
@@ -632,13 +698,14 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
     return applySteps(text, [
       { name: "card alignment", patch: patchCardAlignment, changed: "the issue and pull request cards keep their alignment on either side" },
       { name: "pull request row", patch: patchCardRows, changed: pullRequestRows },
+      ...(text.includes(ISSUE_ROW_MARKER) ? [issueRowStep] : []),
     ]);
   }
   const scripts = {
     sidebar: { name: "sidebar", isOn: () => true, patch: patchMain },
     home: { name: "start page", isOn: home, patch: (text) => (home() ? patchHomeRoute(text, hidden()) : null), changed: "the Home page was added" },
     cards: { name: "card", isOn: () => true, patch: patchCards },
-    issueRows: { name: "issue row", isOn: () => true, patch: (text) => applySteps(text, [issueRowStep]) },
+    issueRows: { name: "issue row", isOn: () => true, patch: (text) => (text.includes(ISSUE_ROW_MARKER) ? applySteps(text, [issueRowStep]) : null) },
     selection: {
       name: "selection actions",
       isOn: () => true,
@@ -731,4 +798,4 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
   return { enable, handlePaused, reloadWindows };
 }
 
-module.exports = { URL_PATTERN, patchSidebarChunk, createWorkingShelfService, forgetScripts };
+module.exports = { URL_PATTERN, GROUP_LOOK_CLASS, GROUPS_MARKER, patchSidebarChunk, createWorkingShelfService, forgetScripts };

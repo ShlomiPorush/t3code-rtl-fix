@@ -94,11 +94,33 @@ test("a hidden project leaves the sidebar's folders, project filter, and scope, 
   assert.deepEqual([...sidebar.zU().scope], ["env:other"]);
 });
 
+const SIDEBAR_0_1_16 = [
+  ["let g=t(`Add project`),v=t(`All projects`),y=[g,v,...Bg(o).map(EU)],b=y,x;", "let x;"],
+  [",providerEntriesByEnvironment:a,projectScopeItems:b}),x}", ",providerEntriesByEnvironment:a}),x}"],
+  [",projectScopeItems:v}=TU()", "}=TU()"],
+  ["return{items:v,", "return{items:[],"],
+].reduce((source, [from, to]) => {
+  assert.equal(source.split(from).length, 2, `the fixture has ${from} once`);
+  return source.replace(from, () => to);
+}, SIDEBAR);
+
+test("T3 Code 0.1.16's sidebar, whose projects hook has no project filter, still loses a hidden project", () => {
+  const result = patchHiddenProjects(SIDEBAR_0_1_16, [HIDDEN]);
+  assert.equal(result.applied, true, result.problem);
+  const sidebar = load(result.source);
+  sidebar.setData([project(SHOWN, "app"), project(HIDDEN, "alone")]);
+  const all = sidebar.zU();
+  assert.deepEqual(all.groups.map((group) => group.projectKey), ["app"]);
+  assert.deepEqual([...all.scope], [`env:${SHOWN}`]);
+  const otherHook = SIDEBAR_0_1_16.replace("}=TU(),", "}=zL(),");
+  assert.equal(patchHiddenProjects(otherHook, [HIDDEN]).applied, false, "the hook the sidebar reads its projects from is the one changed");
+});
+
 test("the sidebar code is passed on unchanged without hidden projects, and when any site is not recognized", () => {
   assert.deepEqual(patchHiddenProjects(SIDEBAR, []), { source: SIDEBAR, applied: false, problem: "no hidden projects" });
   const broken = [
     SIDEBAR.replace("(x={projects:n,", "(x={list:n,"),
-    SIDEBAR.replace("`Add project`", "`Add`"),
+    SIDEBAR.replace("}=TU(),", "}=zL(),"),
     SIDEBAR.replace("o=zL(),", "o=GROUPS,"),
     SIDEBAR.replace("groupScratchProjects:!0", "scratch:!0"),
     SIDEBAR.replace("function zL(){let e=(0,Q.c)(13),t=ll(),", "function zL(){let e=(0,Q.c)(13),t=PROJECTS,"),
