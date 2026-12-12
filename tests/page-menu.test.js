@@ -14,7 +14,7 @@ const T3_MENU = [
   "function O(e=!0){closed.push(e)}",
   "function T(e,t,n){let r=e.getBoundingClientRect(),i=Math.min(Math.max(4,t),Math.max(4,window.innerWidth-r.width-4)),a=Math.min(Math.max(4,n),Math.max(4,window.innerHeight-r.height-4));e.style.left=`${i}px`,e.style.top=`${a}px`}",
   "function K(e,t,n){return O(),new Promise(r=>{let m=e=>{let i;switch(e.key){case`ArrowDown`:i=`next`;break;case`ArrowRight`:i=`open`;break;case`ArrowLeft`:i=`close`;break;default:return}return i}," +
-    "b=(e,t,n,r,i)=>{let a=e;requestAnimationFrame(()=>{if(!i){T(a,t,n);return}a.style.width=`max-content`,a.style.maxWidth=`min(24rem, calc(100vw - 0.5rem))`;" +
+    "b=(e,t,n,r,i)=>{let a=e;a.style.left=`${t}px`;requestAnimationFrame(()=>{if(!i){T(a,t,n);return}a.style.width=`max-content`,a.style.maxWidth=`min(24rem, calc(100vw - 0.5rem))`;" +
     "let{width:e}=a.getBoundingClientRect(),r=i.getBoundingClientRect().left-4,o=window.innerWidth-t;T(a,e>o&&r>o?r-e:t,n)})}," +
     "h=(s,r,i)=>{let e=i.getBoundingClientRect(),n=e.right+4,a=e.top;b(s,n,a,r+1,i)};b(e.menu,t?.x??0,t?.y??0,0),e.submenu&&h(e.submenu,0,e.opener),r({press:m,via:n})})}",
   "const api={contextMenu:{show:async(e,t,n)=>window.desktopBridge?window.desktopBridge.showContextMenu(e,t,n):K(e,t,n),close:async()=>{window.desktopBridge||O()}}};",
@@ -22,7 +22,10 @@ const T3_MENU = [
 
 function box(width) {
   const element = { style: {} };
-  element.getBoundingClientRect = () => ({ width, height: 100, left: Number.parseFloat(element.style.left) || 0, top: 0 });
+  element.getBoundingClientRect = () => {
+    const left = Number.parseFloat(element.style.left) || 0;
+    return { width: element.style.width === "max-content" ? width : Math.min(width, 1000 - left), height: 100, left, top: 0 };
+  };
   return element;
 }
 
@@ -30,10 +33,10 @@ function opener(left, right) {
   return { getBoundingClientRect: () => ({ left, right, top: 200 }) };
 }
 
-function load(source, layout) {
+function load(source, layout, { focused = true } = {}) {
   const closed = [];
   const window = { innerWidth: 1000, innerHeight: 800, desktopBridge: { showContextMenu: async () => "native" } };
-  const document = { documentElement: { getAttribute: (name) => (name === "data-t3-rtl-app" ? layout : null) } };
+  const document = { hasFocus: () => focused, documentElement: { getAttribute: (name) => (name === "data-t3-rtl-app" ? layout : null) } };
   const { contextMenu } = new Function("window", "document", "requestAnimationFrame", "closed", `${source}\nreturn api;`)(
     window,
     document,
@@ -67,6 +70,13 @@ test("right-click menus open in T3 Code's own menu in the desktop app, in either
   }
 });
 
+test("a right click in a pop-out window keeps the system menu, which opens in that window", async () => {
+  const { contextMenu, closed } = load(patched(), "on", { focused: false });
+  assert.equal(await contextMenu.show({ menu: box(200) }, { x: 500, y: 10 }), "native");
+  await contextMenu.close();
+  assert.deepEqual(closed, [true]);
+});
+
 test("in the normal layout the menu keeps T3 Code's sides and keys", async () => {
   const source = patched();
   assert.equal((await open(source, "off", { x: 500 })).menu, 500);
@@ -80,6 +90,7 @@ test("in the mirrored layout the menu and its submenus open to the left, and the
   const source = patched();
   assert.equal((await open(source, "on", { x: 500 })).menu, 300);
   assert.equal((await open(source, "on", { x: 100 })).menu, 4, "near the left edge the menu stays in the window");
+  assert.equal((await open(source, "on", { x: 900 })).menu, 700, "near the right edge the menu is measured at its full width");
   assert.equal((await open(source, "on", { x: 500, submenu: 150, at: opener(300, 500) })).submenu, 146);
   assert.equal((await open(source, "on", { x: 500, submenu: 150, at: opener(50, 250) })).submenu, 254, "with no room on the left it opens to the right");
   const { press } = await open(source, "on", { x: 500 });
@@ -138,7 +149,7 @@ test("the installed T3 Code's page menu is recognized and stays valid", (t) => {
   assert.equal(chunks.length, 1, "one script holds the switch to the system menu");
   const result = patchPageMenu(chunks[0].source);
   assert.equal(result.applied, true, `${chunks[0].name}: ${result.problem}`);
-  assert.ok(!result.source.includes("desktopBridge.showContextMenu"));
+  assert.equal(result.source.split("!document.hasFocus()&&window.desktopBridge?window.desktopBridge.showContextMenu(").length - 1, 1);
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "t3-page-menu-"));
   try {
     const file = path.join(directory, "menu.mjs");

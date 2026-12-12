@@ -47,7 +47,7 @@ function edits({ switch: choice, keys, submenu, menu, "submenu side": side }) {
   const nativeCloseAt = choice.index + choice[0].lastIndexOf(nativeClose);
   const right = `${opener}.getBoundingClientRect().right`;
   return [
-    { at: at(choice, native), length: native.length, text: "" },
+    { at: at(choice, native), length: 0, text: "!document.hasFocus()&&" },
     { at: nativeCloseAt, length: nativeClose.length, text: "" },
     {
       at: at(keys, `${key}.key`),
@@ -62,7 +62,9 @@ function edits({ switch: choice, keys, submenu, menu, "submenu side": side }) {
     {
       at: menu.index,
       length: menu[0].length,
-      text: `requestAnimationFrame(()=>{if(!${trigger}){${place}(${element},${MIRRORED}?${left}-${element}.getBoundingClientRect().width:${left},${top});return}`,
+      text:
+        `requestAnimationFrame(()=>{if(!${trigger}){${MIRRORED}&&(${element}.style.width=\`max-content\`,${element}.style.maxWidth=\`min(24rem, calc(100vw - 0.5rem))\`);` +
+        `${place}(${element},${MIRRORED}?${left}-${element}.getBoundingClientRect().width:${left},${top});return}`,
     },
     {
       at: at(side, flip),
