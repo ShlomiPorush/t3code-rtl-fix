@@ -71,9 +71,9 @@ const COMPOSER_LTR_ITEM_SELECTORS = ["skill:", "slash:", "provider-slash-command
 const MINI_PLAYER_SELECTOR = "[data-preview-mini-player]";
 const MINI_PLAYER_GRIP_SELECTOR = `${MINI_PLAYER_SELECTOR} > .group`;
 
-// Rules that must win over T3 Code's own.
 const GROUP_MEMBER = 'li[data-thread-item]:has([data-sidebar-parent="shelf:working"], [data-sidebar-parent="shelf:done"])';
 
+// Rules that must win over T3 Code's own.
 const HIGH_CSS = `
 :root[data-t3-rtl-app="on"][data-t3-rtl-loading] body {
   visibility: hidden !important;

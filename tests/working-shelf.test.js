@@ -729,7 +729,7 @@ const GROUPS_FIXTURE = replaced(DONE_FIXTURE_0_1_16, [
     "const rendered=[];for(let i of qi)if(i.kind===`group`)rendered.push(i.key);else if(i.kind===`thread`){if(Un!==null&&i.section===`active`)continue;" +
       "i.hidden||rendered.push(i.section+`:`+i.key)}else if(Un!==null&&i.marker===`active-placeholder`)rendered.push(`folders`);else rendered.push(i.marker)",
   ],
-  ["return{Ji,rendered,headers,Gi,look,n,Jn,$n}}", "return{Ji,rendered,headers,Gi,look,n,Jn,$n,xr,Un,Ut}}"],
+  ["return{Ji,rendered,headers,Gi,look,n,Jn,$n}}", "return{Ji,rendered,headers,Gi,look,n,Jn,$n,xr,Un}}"],
   [
     "function fK(e){return e.id??e}",
     "function fK(e){return e.id??e}let COLLAPSED=new Set;" +
@@ -740,8 +740,8 @@ const GROUPS_FIXTURE = replaced(DONE_FIXTURE_0_1_16, [
 ]);
 const GROUPS = { working: false, done: false, pinned: false, groups: true };
 
-function groupSidebar(sections, source = GROUPS_FIXTURE) {
-  const result = typeof source === "string" && sections ? patchSidebarChunk(source, sections) : { applied: true, source };
+function groupSidebar(sections) {
+  const result = sections ? patchSidebarChunk(GROUPS_FIXTURE, sections) : { applied: true, source: GROUPS_FIXTURE };
   assert.equal(result.applied, true, result.problem);
   const sidebar = new Function(`${result.source}\nreturn {GK,collapse(id){COLLAPSED.add(id)},commit(){for(const run of EFFECTS.splice(0))run()}};`)();
   return {
@@ -802,7 +802,7 @@ test("a thread in a group that finishes or waits for an answer stays in its grou
 
 test("without project folders, or with groups off, the rows are T3 Code's own", () => {
   const threads = [inGroup("g1a", "g1"), loose("x"), inGroup("g1b", "g1")];
-  const original = groupSidebar(null, GROUPS_FIXTURE);
+  const original = groupSidebar(null);
   for (const sections of [GROUPS, { ...BOTH, groups: true }]) {
     const patched = groupSidebar(sections).show(threads, { folders: null });
     const own = original.show(threads, { folders: null });

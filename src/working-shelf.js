@@ -361,11 +361,9 @@ function patchSidebarChunk(source, sections) {
     return found.size === 1 ? { name: [...found][0] } : { problem: `${name}: ${found.size} names` };
   };
   const lists = {};
-  const names = {};
   for (const name of ["pinnedThreads", "activeThreads", "workingThreads"]) {
     const found = nameInHook(name);
     if (found.problem) return unchanged(found.problem);
-    names[name] = found.name;
     lists[name] = escapeId(found.name);
   }
   const folders = inHook("folders", new RegExp(`[,;](${ID})=${groups}===null\\?null:`));
@@ -597,7 +595,7 @@ function patchSidebarChunk(source, sections) {
     },
     { start: parentAt, end: parentAt, text: `${hasFolders}&&(${isPlain})||` },
   ];
-  const folderThreads = sections.groups ? `[...${names.activeThreads}.filter(e=>e.group),...${keys.match[3]}]` : keys.match[3];
+  const folderThreads = sections.groups ? `[...${call.match[2]}.filter(e=>e.group),...${keys.match[3]}]` : keys.match[3];
   const hidden = [...(sections.done ? [`!${DONE}.threads.includes(e)`] : []), ...(sections.groups ? ["!e.group"] : [])];
   const callArguments = call && `(${call.match[1]},${call.match[2]}`;
   const callActiveEnd = call && call.match.index + call.match[0].indexOf(`${callArguments},`) + callArguments.length;
