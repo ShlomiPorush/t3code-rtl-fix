@@ -621,10 +621,10 @@ function buildInjectionSource(css) {
     const text = [...state.composerRules.values()].filter(Boolean).join(" ");
     let style = document.getElementById(composerStyleId);
     if (!style) {
-      if (!text || !document.head) return;
+      if (!text) return;
       style = document.createElement("style");
       style.id = composerStyleId;
-      document.head.appendChild(style);
+      document.documentElement.appendChild(style);
     }
     if (style.textContent !== text) style.textContent = text;
   };

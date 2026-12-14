@@ -217,6 +217,9 @@ function prepareCore({ send, log, rootDirectory }) {
   const layoutSessions = new Set();
   const layoutScripts = new Map();
   const appPages = new Map();
+  const t3PageTargets = new Set();
+  const isThreadWindow = (targetInfo) =>
+    targetInfo?.type === "page" && targetInfo.url === "about:blank" && t3PageTargets.has(targetInfo.openerId);
 
   // One step at a time per session, so quick changes never lose track of a script.
   const layoutQueues = new Map();
@@ -291,7 +294,8 @@ function prepareCore({ send, log, rootDirectory }) {
 
   function attachAndInject(targetInfo) {
     const targetId = targetInfo?.targetId;
-    if ((!isT3Page(targetInfo) && !isT3Preview(targetInfo)) || sessionsByTarget.has(targetId)) {
+    if (isT3Page(targetInfo)) t3PageTargets.add(targetId);
+    if ((!isT3Page(targetInfo) && !isT3Preview(targetInfo) && !isThreadWindow(targetInfo)) || sessionsByTarget.has(targetId)) {
       return Promise.resolve();
     }
     if (attaching.has(targetId)) return attaching.get(targetId);
@@ -302,7 +306,8 @@ function prepareCore({ send, log, rootDirectory }) {
 
   async function attachTarget(targetInfo) {
     const targetId = targetInfo.targetId;
-    const isPage = isT3Page(targetInfo);
+    const threadWindow = isThreadWindow(targetInfo);
+    const isPage = isT3Page(targetInfo) || threadWindow;
     try {
       const attached = await send("Target.attachToTarget", {
         targetId,
@@ -320,9 +325,7 @@ function prepareCore({ send, log, rootDirectory }) {
       }
 
       await send("Page.enable", {}, sessionId);
-      // After an update of the fix the launcher reloads this window, and the
-      // launcher that runs then can be older than this file.
-      if (forgetScripts) await forgetScripts(send, sessionId);
+      if (forgetScripts && !threadWindow) await forgetScripts(send, sessionId);
       if (buildLayoutSource) {
         layoutSessions.add(sessionId);
         await queueLayout(sessionId, async () => {
@@ -359,7 +362,8 @@ function prepareCore({ send, log, rootDirectory }) {
         { expression: injectionSource, returnByValue: true },
         sessionId,
       );
-      log(`RTL fix injected into ${targetInfo.url}`);
+      log(threadWindow ? "RTL fix injected into a thread window" : `RTL fix injected into ${targetInfo.url}`);
+      if (threadWindow) return;
       if (replyStartSource) {
         try {
           await send("Page.addScriptToEvaluateOnNewDocument", { source: replyStartSource }, sessionId);
@@ -394,6 +398,7 @@ function prepareCore({ send, log, rootDirectory }) {
     const sessionId = sessionsByTarget.get(targetId);
     if (sessionId) forgetSession(sessionId);
     appPages.delete(targetId);
+    t3PageTargets.delete(targetId);
     sessionsByTarget.delete(targetId);
     return sessionId;
   }
@@ -455,6 +460,7 @@ function prepareCore({ send, log, rootDirectory }) {
     await watchWorkingShelf();
     await send("Target.setDiscoverTargets", { discover: true });
     const { targetInfos = [] } = await send("Target.getTargets");
+    for (const targetInfo of targetInfos) if (isT3Page(targetInfo)) t3PageTargets.add(targetInfo.targetId);
     await Promise.all(targetInfos.map(attachAndInject));
   }
 

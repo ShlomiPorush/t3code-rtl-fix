@@ -215,3 +215,40 @@ test("the core reads the shipped stylesheet and the user's custom.css", async ()
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("a thread window that a T3 Code window opens gets the layout and the text direction, and nothing tied to the address", async () => {
+  const page = { targetId: "w1", type: "page", url: "t3code://app/" };
+  const popout = { targetId: "tw", type: "page", url: "about:blank", openerId: "w1" };
+  const strangerBlank = { targetId: "xb", type: "page", url: "about:blank", openerId: "x1" };
+  const calls = [];
+  const send = async (method, params, sessionId) => {
+    calls.push({ method, params, sessionId });
+    if (method === "Target.getTargets") return { targetInfos: [popout, page, strangerBlank] };
+    if (method === "Target.attachToTarget") return { sessionId: `s-${params.targetId}` };
+    return {};
+  };
+  const { core, cleanup } = realCore(send);
+  try {
+    await core.start();
+    const attachedTargets = calls.filter((call) => call.method === "Target.attachToTarget").map((call) => call.params.targetId);
+    assert.deepEqual(attachedTargets.sort(), ["tw", "w1"]);
+    const inWindow = calls.filter((call) => call.sessionId === "s-tw");
+    const evaluated = inWindow.filter((call) => call.method === "Runtime.evaluate").map((call) => call.params.expression).join("\n");
+    assert.match(evaluated, /__t3RtlLayout/);
+    assert.match(evaluated, /data-t3-rtl-plan-card/);
+    assert.doesNotMatch(evaluated, /__t3RtlReplyStart/);
+    assert.ok(!inWindow.some((call) => call.method === "Runtime.addBinding"));
+    assert.ok(calls.some((call) => call.sessionId === "s-w1" && call.method === "Runtime.addBinding"));
+
+    const later = { targetId: "tw2", type: "page", url: "about:blank", openerId: "w1" };
+    core.handle({ method: "Target.targetCreated", params: { targetInfo: later } });
+    assert.ok(calls.some((call) => call.method === "Target.attachToTarget" && call.params.targetId === "tw2"));
+
+    core.handle({ method: "Target.targetDestroyed", params: { targetId: "w1" } });
+    core.handle({ method: "Target.targetCreated", params: { targetInfo: { ...later, targetId: "tw3" } } });
+    assert.ok(!calls.some((call) => call.method === "Target.attachToTarget" && call.params.targetId === "tw3"));
+    await core.stop();
+  } finally {
+    cleanup();
+  }
+});
