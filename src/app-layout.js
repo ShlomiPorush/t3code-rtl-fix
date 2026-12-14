@@ -142,6 +142,10 @@ const HIGH_CSS = `
   --t3-rtl-turn: -1;
 }
 
+:root[data-t3-rtl-app="on"].wco body[data-t3-rtl-thread-window] [data-chat-header="true"]:dir(rtl) {
+  padding-right: var(--workspace-native-controls-inset);
+}
+
 /* The heading of a new thread is one English sentence whose project name and
    question mark are separate flex items, so it keeps its reading order. */
 :root[data-t3-rtl-app="on"] [class~="group/draft-hero"] > h1 {
@@ -408,6 +412,7 @@ function buildLayoutSource({ enabled }) {
 
   function main(wanted) {
     const root = document.documentElement;
+    if (window.opener && document.body) document.body.setAttribute("data-t3-rtl-thread-window", "");
     const state = {
       wanted,
       applied: null,
@@ -491,6 +496,12 @@ function buildLayoutSource({ enabled }) {
       }
     };
 
+    const isOwnCopy = (style) => {
+      for (const copy of state.copies.values()) if (copy.style === style) return true;
+      return false;
+    };
+
+
     const mirrorOwner = async (owner) => {
       if (!state.applied || !owner.isConnected) return;
       const key = ownerKey(owner);
@@ -522,7 +533,7 @@ function buildLayoutSource({ enabled }) {
         } catch {
           return;
         }
-        if (url.origin !== location.origin) return;
+        if (url.origin !== window.origin) return;
         try {
           const response = await fetch(url.href);
           if (!response.ok) throw new Error("status " + response.status);
@@ -937,7 +948,10 @@ function buildLayoutSource({ enabled }) {
               void mirrorOwner(node);
               continue;
             }
-            if (node.nodeType === Node.ELEMENT_NODE && node.hasAttribute("data-t3-rtl-mirror")) continue;
+            if (node.nodeType === Node.ELEMENT_NODE && node.hasAttribute("data-t3-rtl-mirror")) {
+              if (!isOwnCopy(node)) node.remove();
+              continue;
+            }
             if (node.nodeType === Node.ELEMENT_NODE && typeof node.querySelectorAll === "function") {
               for (const nested of node.querySelectorAll('link[rel~="stylesheet"], style')) {
                 if (isStylesheetOwner(nested)) void mirrorOwner(nested);
@@ -1095,6 +1109,7 @@ function buildLayoutSource({ enabled }) {
         root.setAttribute("dir", "rtl");
         root.setAttribute("data-t3-rtl-app", "on");
         ensureStyles();
+        unmirrorAll();
         void mirrorAll().finally(() => {
           if (document.readyState !== "loading") release();
           if (state.applied) remeasurePreviews();
