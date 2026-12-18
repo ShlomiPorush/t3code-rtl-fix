@@ -450,6 +450,7 @@ async function run() {
     ["Working section in the boring sidebar", "boringWorkingShelf"],
     ["Done section in the boring sidebar", "boringDoneShelf"],
     ["Plain pinned threads in the boring sidebar", "boringPlainPinned"],
+    ["Group threads an agent launches", "groupAgentLaunches"],
   ]) {
     const shelfSwitch = `[data-t3-extras-settings] [role=switch][aria-label="${name}"]`;
     if (await evaluate(sessionId, `document.querySelector(${JSON.stringify(shelfSwitch)}).getAttribute("aria-checked")`) !== "false") {

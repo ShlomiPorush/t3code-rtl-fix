@@ -964,8 +964,6 @@ function pageMain(config) {
     head.appendChild(el("p", "t3x-sub", "Added by t3code-rtl-fix. Not part of T3 Code."));
     section.appendChild(head);
     var card = el("div", "t3x-card");
-    // The controls stay enabled during a change, so the focus stays on them;
-    // change() ignores a second change until the answer arrives.
     var locked = !settings.writable;
     card.appendChild(settingRow(
       "Right-to-left layout",
@@ -1057,6 +1055,15 @@ function pageMain(config) {
       "Show pinned threads as rows, like the threads in the project folders, instead of cards. From T3 Code 0.1.14, every thread in the boring sidebar follows the sidebar row editor, so this has no effect there. A change reloads the window. Running sessions keep running.",
       sw(settings.boringPlainPinned === true, locked, "Plain pinned threads in the boring sidebar", function (value) {
         change({ type: "set", key: "boringPlainPinned", value: value });
+      }),
+    ));
+    card.appendChild(settingRow(
+      "Group threads an agent launches",
+      state.repoStatusAvailable
+        ? "When an agent in a thread outside a group launches threads, T3 Code puts that thread and the new ones in a new group. Off, the fix takes them out of that group at once. A thread launched from a thread that is already in a group still joins it. Applies while Labs › Thread groups is on. A change reloads the window. Running sessions keep running."
+        : "Needs Node.js 22.12 or newer, or T3 Code's own runtime.",
+      sw(settings.groupAgentLaunches === true || !state.repoStatusAvailable, locked || !state.repoStatusAvailable, "Group threads an agent launches", function (value) {
+        change({ type: "set", key: "groupAgentLaunches", value: value });
       }),
     ));
     if (state.update) card.appendChild(updateRow());

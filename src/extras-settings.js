@@ -22,9 +22,10 @@ const DEFAULTS = Object.freeze({
   boringDoneShelf: false,
   boringPlainPinned: false,
   homePage: false,
+  groupAgentLaunches: false,
   hiddenProjects: Object.freeze([]),
 });
-const BOOLEAN_KEYS = new Set(["rtlLayout", "repoStatus", "usageLimits", "hideThreadDetailsWithPanel", "boringWorkingShelf", "boringDoneShelf", "boringPlainPinned", "homePage"]);
+const BOOLEAN_KEYS = new Set(["rtlLayout", "repoStatus", "usageLimits", "hideThreadDetailsWithPanel", "boringWorkingShelf", "boringDoneShelf", "boringPlainPinned", "homePage", "groupAgentLaunches"]);
 
 // T3 Code reads its home from T3CODE_HOME, trimmed, with a leading ~ expanded
 // and a relative path taken from the home folder. Empty means ~/.t3.
@@ -52,7 +53,6 @@ function sameFile(a, b) {
     : a === b;
 }
 
-// The values the page may see, built only from the allowed keys.
 function pick(raw) {
   const source = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const validIds = (list, pattern) =>
@@ -71,6 +71,8 @@ function pick(raw) {
     boringDoneShelf: typeof source.boringDoneShelf === "boolean" ? source.boringDoneShelf : DEFAULTS.boringDoneShelf,
     boringPlainPinned: typeof source.boringPlainPinned === "boolean" ? source.boringPlainPinned : DEFAULTS.boringPlainPinned,
     homePage: typeof source.homePage === "boolean" ? source.homePage : DEFAULTS.homePage,
+    groupAgentLaunches:
+      typeof source.groupAgentLaunches === "boolean" ? source.groupAgentLaunches : DEFAULTS.groupAgentLaunches,
     hiddenProjects: validIds(source.hiddenProjects, PROJECT_ID),
   };
 }

@@ -1288,11 +1288,12 @@ test("a change of a switch reloads only after the browser watches the script", (
   const start = core.indexOf("async function switchScripts(");
   assert.ok(start > 0);
   const body = core.slice(start, core.indexOf("\n  }\n", start));
-  assert.match(body, /if \(nextHome === homePage && sameHidden && Object\.keys\(next\)\.every\(\(name\) => next\[name\] === sidebarSections\[name\]\)\) return;/);
+  assert.match(body, /const same = nextHome === homePage && sameHidden && nextGroupLaunches === groupAgentLaunches;/);
+  assert.match(body, /if \(same && Object\.keys\(next\)\.every\(\(name\) => next\[name\] === sidebarSections\[name\]\)\) return;/);
   const watched = body.indexOf("await watchWorkingShelf()");
   assert.ok(watched > 0 && watched < body.indexOf("reloadWindows"), "watching starts before the reload");
   assert.match(body, /if \(!watching\) return;/);
-  assert.match(core, /void switchScripts\(sectionsOf\(settings\), settings\.homePage === true, settings\.hiddenProjects\)/);
+  assert.match(core, /void switchScripts\(sectionsOf\(settings\), settings\.homePage === true, settings\.hiddenProjects, settings\.groupAgentLaunches === true\)/);
   assert.match(body, /reloadWindows\(\[\.\.\.appPages\.values\(\)\]\)/);
 });
 
