@@ -45,6 +45,7 @@ const {
 const { ISSUE_ROW_MARKER, ISSUE_ROWS_URL, ISSUE_ROWS_URL_PATTERN, patchCardRows, patchIssueRows } = require("./pull-request-rows");
 const { GROUPS_URL, GROUPS_URL_PATTERN, patchHiddenProjectGroups, patchHiddenProjects } = require("./hidden-projects");
 const { MENU_URL, MENU_URL_PATTERN, patchPageMenu } = require("./page-menu");
+const { patchAgentGroups } = require("./agent-groups");
 
 const ID = "[\\w$]+";
 const URL_PATTERN = "t3code://app/assets/main-*.js";
@@ -644,7 +645,7 @@ async function forgetScripts(send, sessionId) {
   await send("Network.setCacheDisabled", { cacheDisabled: false }, sessionId);
 }
 
-function createWorkingShelfService({ send, sections, home = () => false, hidden = () => [], log = () => {} } = {}) {
+function createWorkingShelfService({ send, sections, home = () => false, hidden = () => [], ungroupAgentLaunches = () => false, log = () => {} } = {}) {
   const logged = new Set();
   const logOnce = (message) => {
     if (logged.has(message)) return;
@@ -691,6 +692,9 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
       ...(text.includes(ISSUE_ROW_MARKER) ? [issueRowStep] : []),
       ...(hidden().length > 0
         ? [{ name: "hidden projects", patch: (code) => patchHiddenProjects(code, hidden()), changed: "the hidden projects left the sidebar" }]
+        : []),
+      ...(ungroupAgentLaunches()
+        ? [{ name: "thread watcher", patch: patchAgentGroups, changed: "the fix can take a launched thread out of the group T3 Code made for it" }]
         : []),
     ]);
   }

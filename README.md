@@ -362,8 +362,9 @@ the fix:
 - **RTL Fix** shows the installed version, checks for a newer one, and installs
   it. See [Updates from T3 Code](#updates-from-t3-code).
 
-Changes apply at once, without a restart. A change of the Home page switch or
-a boring sidebar switch, or of the hidden projects, reloads T3 Code's windows. They are saved in `settings.json`
+Changes apply at once, without a restart. A change of the Home page switch, a
+boring sidebar switch, the switch for groups of launched threads, or the hidden
+projects reloads T3 Code's windows. They are saved in `settings.json`
 in the installed folder, and the preferred accounts in `preferred-accounts.json`
 there. The installer never writes these files,
 so an update keeps your choices, and a file that the fix cannot read is never

@@ -118,6 +118,7 @@ function createExtrasService({
       boringDoneShelf: settings.boringDoneShelf,
       boringPlainPinned: settings.boringPlainPinned,
       homePage: settings.homePage,
+      groupAgentLaunches: settings.groupAgentLaunches,
       hiddenProjects: settings.hiddenProjects,
       writable: settings.writable,
       problem: settings.problem,

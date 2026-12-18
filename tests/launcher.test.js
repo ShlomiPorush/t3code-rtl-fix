@@ -335,6 +335,7 @@ test("every shipped source file contains only English UI text", () => {
     path.join("src", "home-github.js"),
     path.join("src", "home-workflows.js"),
     path.join("src", "hidden-projects.js"),
+    path.join("src", "agent-groups.js"),
     path.join("src", "home-route.js"),
     path.join("src", "home-view.js"),
     path.join("src", "updates.js"),
