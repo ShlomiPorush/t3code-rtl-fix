@@ -20,15 +20,19 @@ const T3_MENU = [
   "const api={contextMenu:{show:async(e,t,n)=>window.desktopBridge?window.desktopBridge.showContextMenu(e,t,n):K(e,t,n),close:async()=>{window.desktopBridge||O()}}};",
 ].join("\n");
 
-const T3_017_MENU = T3_MENU.replace("function T(e,t,n){", "function T(e,t,n,s){")
+const T3_017_MENU = T3_MENU.replace(
+  "function T(e,t,n){let r=e.getBoundingClientRect(),i=Math.min(Math.max(4,t),Math.max(4,window.innerWidth-r.width-4)),a=Math.min(Math.max(4,n),Math.max(4,window.innerHeight-",
+  "function T(e,t,n,s){let r=e.getBoundingClientRect(),i=Math.min(Math.max(4,t),Math.max(4,s.innerWidth-r.width-4)),a=Math.min(Math.max(4,n),Math.max(4,s.innerHeight-",
+)
   .replace("requestAnimationFrame(()=>{if(!i){T(a,t,n);return}a.style.width=`max-content`,a.style.maxWidth=`min(24rem, calc(100vw - 0.5rem))`;", "requestAnimationFrame(()=>{if(!i){T(a,t,n,window);return}a.style.width=`max-content`;")
   .replace("o=window.innerWidth-t;T(a,e>o&&r>o?r-e:t,n)})", "o=s.innerWidth-t;T(a,e>o&&r>o?r-e:t,n,s)})")
-  .replace("b=(e,t,n,r,i)=>{let a=e;", "b=(e,t,n,r,i)=>{let s=window,a=e;")
+  .replace("function K(e,t,n){", "function K(e,t,n,w){")
+  .replace("b=(e,t,n,r,i)=>{let a=e;", "b=(e,t,n,r,i)=>{let s=w,a=e;")
   .replace(
     "show:async(e,t,n)=>window.desktopBridge?window.desktopBridge.showContextMenu(e,t,n):K(e,t,n),close:async()=>{window.desktopBridge||O()}",
     "show:async(e,t,n,r)=>{let i=await P();return window.desktopBridge&&window.desktopBridge.getClientPlatform()!==`darwin`?window.desktopBridge.showContextMenu(e,t,n):K(e,t,n,i,r?.minWidth)},close:async()=>{O()}",
   )
-  .replace("function O(e=!0){", "async function P(){return null}function O(e=!0){");
+  .replace("function O(e=!0){", "async function P(){return owner}function O(e=!0){");
 
 function box(width) {
   const element = { style: {} };
@@ -43,23 +47,24 @@ function opener(left, right) {
   return { getBoundingClientRect: () => ({ left, right, top: 200 }) };
 }
 
-function load(source, layout, { focused = true } = {}) {
+function load(source, layout, { focused = true, platform = "win32", owner = null } = {}) {
   const closed = [];
-  const window = { innerWidth: 1000, innerHeight: 800, desktopBridge: { showContextMenu: async () => "native", getClientPlatform: () => "win32" } };
+  const window = { innerWidth: 1000, innerHeight: 800, desktopBridge: { showContextMenu: async () => "native", getClientPlatform: () => platform } };
   const document = { hasFocus: () => focused, documentElement: { getAttribute: (name) => (name === "data-t3-rtl-app" ? layout : null) } };
-  const { contextMenu } = new Function("window", "document", "requestAnimationFrame", "closed", `${source}\nreturn api;`)(
+  const { contextMenu } = new Function("window", "document", "requestAnimationFrame", "closed", "owner", `${source}\nreturn api;`)(
     window,
     document,
     (run) => run(),
     closed,
+    owner ?? window,
   );
   return { contextMenu, closed };
 }
 
-async function open(source, layout, { x, submenu = null, at = null }) {
+async function open(source, layout, { x, submenu = null, at = null, window = {} }) {
   const menu = box(200);
   const sub = submenu === null ? null : box(submenu);
-  const shown = await load(source, layout).contextMenu.show({ menu, submenu: sub, opener: at }, { x, y: 10 }, "pointer");
+  const shown = await load(source, layout, window).contextMenu.show({ menu, submenu: sub, opener: at }, { x, y: 10 }, "pointer");
   return { menu: Number.parseFloat(menu.style.left), submenu: sub && Number.parseFloat(sub.style.left), press: shown.press };
 }
 
@@ -113,6 +118,13 @@ for (const [version, menuSource] of VERSIONS) {
     assert.deepEqual(["ArrowLeft", "ArrowRight", "ArrowDown"].map((key) => press({ key })), ["open", "close", "next"]);
   });
 }
+
+test("on macOS a submenu in a wider pop-out window measures the room in that window, in T3 Code 0.1.17", async () => {
+  const popOut = { platform: "darwin", focused: false, owner: { innerWidth: 1440, innerHeight: 800 } };
+  const source = patched(T3_017_MENU);
+  assert.equal((await open(source, "on", { x: 500, submenu: 350, at: opener(300, 700), window: popOut })).submenu, 704);
+  assert.equal((await open(source, "on", { x: 500, submenu: 350, at: opener(300, 700) })).submenu, 4);
+});
 
 test("the menu is changed only when each of its places is found exactly once, inside T3 Code's page menu", () => {
   const broken = [

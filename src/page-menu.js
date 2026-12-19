@@ -17,8 +17,8 @@ const SITES = {
   submenu: new RegExp(`let (${ID})=${ID}\\.getBoundingClientRect\\(\\),${ID}=\\1\\.right\\+4,${ID}=\\1\\.top;`, "g"),
   menu: new RegExp(`requestAnimationFrame\\(\\(\\)=>\\{if\\(!(${ID})\\)\\{(${ID})\\((${ID}),(${ID}),(${ID})((?:,${ID})?)\\);return\\}`, "g"),
   "submenu side": new RegExp(
-    `;let\\{width:(${ID})\\}=${ID}\\.getBoundingClientRect\\(\\),(${ID})=(${ID})\\.getBoundingClientRect\\(\\)\\.left-4,(${ID})=${ID}\\.innerWidth-(${ID});` +
-      `${ID}\\(${ID},(\\1>\\4&&\\2>\\4\\?\\2-\\1:\\5),${ID}(?:,${ID})?\\)\\}\\)`,
+    `;let\\{width:(${ID})\\}=${ID}\\.getBoundingClientRect\\(\\),(${ID})=(${ID})\\.getBoundingClientRect\\(\\)\\.left-4,(${ID})=(${ID})\\.innerWidth-(${ID});` +
+      `${ID}\\(${ID},(\\1>\\4&&\\2>\\4\\?\\2-\\1:\\6),${ID}(?:,${ID})?\\)\\}\\)`,
     "g",
   ),
 };
@@ -44,7 +44,7 @@ function edits({ switch: choice, keys, submenu, menu, "submenu side": side }) {
   const [, key] = keys;
   const [, button] = submenu;
   const [, trigger, place, element, left, top, owner] = menu;
-  const [, width, , opener, , start, flip] = side;
+  const [, width, , opener, , view, start, flip] = side;
   const at = (match, text) => match.index + match[0].indexOf(text);
   const nativeCloseAt = choice.index + choice[0].lastIndexOf(nativeClose);
   const right = `${opener}.getBoundingClientRect().right`;
@@ -71,7 +71,7 @@ function edits({ switch: choice, keys, submenu, menu, "submenu side": side }) {
     {
       at: at(side, flip),
       length: flip.length,
-      text: `${MIRRORED}?${width}>${start}&&window.innerWidth-${right}-4>${start}?${right}+4:${start}-${width}:${flip}`,
+      text: `${MIRRORED}?${width}>${start}&&${view}.innerWidth-${right}-4>${start}?${right}+4:${start}-${width}:${flip}`,
     },
   ];
 }
