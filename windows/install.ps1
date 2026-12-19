@@ -127,7 +127,6 @@ $requiredFiles = @(
     (Join-Path $sourceDirectory "app-layout.js"),
     (Join-Path $sourceDirectory "css-mirror.js"),
     (Join-Path $sourceDirectory "chat-width.js"),
-    (Join-Path $sourceDirectory "reply-start.js"),
     (Join-Path $sourceDirectory "working-shelf.js"),
     (Join-Path $sourceDirectory "sidebar-popups.js"),
     (Join-Path $sourceDirectory "page-menu.js"),

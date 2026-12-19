@@ -68,13 +68,6 @@ function prepareCore({ send, log, rootDirectory }) {
   }
   let chatWidth = initialSettings.chatWidth ?? null;
 
-  let replyStartSource = null;
-  try {
-    replyStartSource = require("./reply-start").buildReplyStartSource();
-  } catch (error) {
-    log(`Opening threads at the start of the last reply is off: ${error.message}`);
-  }
-
   const sectionsOf = (settings) => ({
     working: settings.boringWorkingShelf === true,
     done: settings.boringDoneShelf === true,
@@ -385,14 +378,6 @@ function prepareCore({ send, log, rootDirectory }) {
       );
       log(threadWindow ? "RTL fix injected into a thread window" : `RTL fix injected into ${targetInfo.url}`);
       if (threadWindow) return;
-      if (replyStartSource) {
-        try {
-          await send("Page.addScriptToEvaluateOnNewDocument", { source: replyStartSource }, sessionId);
-          await send("Runtime.evaluate", { expression: replyStartSource, returnByValue: true }, sessionId);
-        } catch (error) {
-          log(`Opening threads at the start of the last reply could not be added: ${error.message}`);
-        }
-      }
       if (repoStatus) {
         try {
           await repoStatus.attach(sessionId);

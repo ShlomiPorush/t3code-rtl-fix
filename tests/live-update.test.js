@@ -236,7 +236,6 @@ test("a thread window that a T3 Code window opens gets the layout and the text d
     const evaluated = inWindow.filter((call) => call.method === "Runtime.evaluate").map((call) => call.params.expression).join("\n");
     assert.match(evaluated, /__t3RtlLayout/);
     assert.match(evaluated, /data-t3-rtl-plan-card/);
-    assert.doesNotMatch(evaluated, /__t3RtlReplyStart/);
     assert.ok(!inWindow.some((call) => call.method === "Runtime.addBinding"));
     assert.ok(calls.some((call) => call.sessionId === "s-w1" && call.method === "Runtime.addBinding"));
 

@@ -328,7 +328,6 @@ test("every shipped source file contains only English UI text", () => {
     path.join("src", "launcher-core.js"),
     path.join("src", "annotation-direction.js"),
     path.join("src", "repo-status.js"),
-    path.join("src", "reply-start.js"),
     path.join("src", "working-shelf.js"),
     path.join("src", "sidebar-popups.js"),
     path.join("src", "pull-request-rows.js"),
