@@ -23,8 +23,13 @@ function patchSidebarPopups(source) {
   return { applied: true, source: patched + source.slice(cursor) };
 }
 
-const CARDS_URL_PATTERNS = ["t3code://app/assets/issuePresentation-*.js", "t3code://app/assets/issues-*.js", "t3code://app/assets/collapsible-*.js"];
-const CARDS_URL = /^t3code:\/\/app\/assets\/(?:issuePresentation|issues|collapsible)-[^/]*\.js$/;
+const CARDS_URL_PATTERNS = [
+  "t3code://app/assets/issuePresentation-*.js",
+  "t3code://app/assets/issues-*.js",
+  "t3code://app/assets/collapsible-*.js",
+  "t3code://app/assets/PierreEntryIcon-*.js",
+];
+const CARDS_URL = /^t3code:\/\/app\/assets\/(?:issuePresentation|issues|collapsible|PierreEntryIcon)-[^/]*\.js$/;
 const CARDS_MARKER = "{align:`start`}";
 const CARD_ALIGNMENT = new RegExp(`(${ID})===\`right\`\\?\\{align:\`start\`\\}:\\{\\}`, "g");
 
@@ -72,7 +77,10 @@ function patchGrowingTopTitles(source) {
 
 const SELECTION_URL_PATTERN = "t3code://app/assets/ReadOnlyThreadTimeline-*.js";
 const SELECTION_URL = /^t3code:\/\/app\/assets\/ReadOnlyThreadTimeline-[^/]*\.js$/;
-const SELECTION_PLACEMENT = new RegExp(`\\(\\{\\.\\.\\.(${ID})\\.placement,(?=size:\\{width:(${ID})\\.offsetWidth,height:\\2\\.offsetHeight\\})`, "g");
+const SELECTION_PLACEMENT = new RegExp(
+  `\\(\\{\\.\\.\\.(${ID})\\.placement,(?=(?:release:[^,{}]*,)?size:\\{width:(${ID})\\.offsetWidth,height:\\2\\.offsetHeight\\})`,
+  "g",
+);
 
 function centeredOverFirstLine(selection, toolbarWidth) {
   const line = selection.sourceAnchor.range.getClientRects()[0] ?? selection.placement.selection;

@@ -32,7 +32,10 @@ function homeView({
       return null;
     };
     parts = {
-      Icon: only("projectIcon?.kind===`monogram`", "projectIcon?.kind===`emoji`") || only("(e.project,e.className)", "e.defer"),
+      Icon:
+        only("projectIcon?.kind===`monogram`", "projectIcon?.kind===`emoji`") ||
+        only("(e.project,e.className)", "e.defer") ||
+        only("(e.project.projectIcon,e.className)", "e.defer"),
       useOpenPull: only("instanceof HTMLAnchorElement", "stopPropagation", "threadRef:") || (() => null),
       useThreadMenu: only("openMenu:", "readMenu:", "contextMenu.show("),
       useProjectGroups: only("sidebarProjectGroupingMode", "sidebarProjectSortOrder"),
