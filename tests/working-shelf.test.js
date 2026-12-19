@@ -447,16 +447,17 @@ test("only a thread that T3 Code labels Done or Input is in the section", () => 
   assert.equal(sidebar.show([ended("a", "01")]).header, undefined, "read in this window");
 });
 
-test("a thread that waits for input is in the section until it is answered, above the Done ones", () => {
+test("a thread that waits for input, or for the user to act outside it, is in the section until it is answered, above the Done ones", () => {
   const sidebar = doneSidebar(BOTH);
   const input = (id, more) => ended(id, "01", { status: "input", latestRun: { status: "waiting", completedAt: null }, ...more });
-  const threads = [ended("a", "05"), input("i"), ended("b", "09"), input("j", { lastVisitedAt: READ }), ended("c", "03", { status: "approval" })];
+  const threads = [ended("a", "05"), input("i"), ended("b", "09"), input("j", { lastVisitedAt: READ }), input("x", { status: "action" }), ended("c", "03", { status: "approval" })];
   const shown = sidebar.show(threads);
-  assert.deepEqual(shown.keys, ["i", "j", "b", "a", "p1", "c"], "also when it was read");
-  assert.equal(shown.header.count, 4);
+  assert.deepEqual(shown.keys, ["i", "j", "x", "b", "a", "p1", "c"], "also when it was read");
+  assert.equal(shown.header.count, 5);
   assert.equal(shown.sections.i, "done");
+  assert.equal(shown.sections.x, "done");
   assert.deepEqual(sidebar.show(threads, { open: "i" }).keys, shown.keys, "opened");
-  assert.equal(sidebar.show(threads, { open: "i" }).header.count, 4, "still counted while open");
+  assert.equal(sidebar.show(threads, { open: "x" }).header.count, 5, "still counted while open");
   assert.deepEqual(sidebar.show(threads, { open: "a" }).keys, shown.keys, "left unanswered");
   assert.deepEqual(sidebar.show([input("k")], { open: "k" }).keys, ["k", "p1"], "asked while open");
   assert.equal(sidebar.show([input("k", { status: "working" })], { open: "k" }).header, undefined, "answered");

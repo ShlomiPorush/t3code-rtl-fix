@@ -111,11 +111,6 @@ function translated(text, context) {
   return `(?:\`${text}\`,\\{\\$context:\`${context}\`\\}|\\{\\$_hash:\`[0-9a-f]+\`,\\$_tree:\`${text}\`,context:\`${context}\`\\})`;
 }
 
-// A thread is Done when it is ready and unread by the functions of T3 Code's own
-// label, unless its run failed, which that label can also call Done. A thread
-// that waits for input is in the section until it is answered. T3 Code marks
-// a thread read when it opens, so the open thread stays until it is left, but a
-// thread that finishes while it is open does not enter.
 function doneHook({ status, unread, lastVisited, visits }) {
   return (
     `function ${DONE_HOOK}(threads,keyOf,openKey,react,useStored,schema){` +
@@ -124,10 +119,10 @@ function doneHook({ status, unread, lastVisited, visits }) {
     `const key=keyOf(e),thread={...e,lastVisitedAt:${lastVisited}(e.lastVisitedAt,visited[key])};` +
     `return ${status}(thread)==="ready"&&(key===openKey?kept.current.has(key):${unread}(thread)&&e.latestRun.status!=="failed")` +
     "}).sort((a,b)=>Date.parse(b.latestRun?.completedAt)-Date.parse(a.latestRun?.completedAt))," +
-    `done=[...threads.filter(e=>${status}(e)==="input"),...finished];` +
+    `done=[...threads.filter(e=>["input","action"].includes(${status}(e))),...finished];` +
     "react.useLayoutEffect(()=>{kept.current=new Set(done.map(keyOf))});" +
     "const rows=expanded?done:done.filter(e=>keyOf(e)===openKey);" +
-    `const count=done.filter(e=>keyOf(e)!==openKey||${status}(e)==="input").length;` +
+    `const count=done.filter(e=>keyOf(e)!==openKey||["input","action"].includes(${status}(e))).length;` +
     "return{threads:done,count,rows,expanded,toggle:()=>setExpanded(e=>!e),items:done.length===0?[]:" +
     '[{kind:"marker",marker:"done-header"},...rows.map(e=>({kind:"thread",key:keyOf(e),section:"done"}))]}}'
   );
