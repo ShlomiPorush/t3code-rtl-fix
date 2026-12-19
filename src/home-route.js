@@ -48,7 +48,7 @@ function names(source) {
   const component = /^function ([\w$]+)\(\)\{/.exec(forward)?.[1];
   if (!component) throw new Error("forward: not a component");
   const hook = (variable, label) => single(forward, new RegExp(`[,; ]${escapeId(variable)}=(${ID})\\(\\)`), label)[1];
-  const sorted = single(forward, new RegExp(`=${ID}\\((${ID})\\.filter\\(${ID}\\),(${ID}),\`updated_at\`\\)\\[0\\]`), "projects");
+  const sorted = single(forward, new RegExp(`=${ID}\\((${ID})\\.filter\\(${ID}\\),(${ID}),\`updated_at\`\\)`), "projects");
   const opened = single(forward, new RegExp(`(${ID})\\((${ID}),\\{replace:!0\\}\\)\\.then\\(`), "new thread");
   const reference = single(forward, new RegExp(`let ${escapeId(opened[2])}=(${ID})\\((${ID})\\.environmentId,\\2\\.id\\)`), "project reference");
   const empty = single(forward, new RegExp(`=(${ID})\\?\\(0,(${ID})\\.jsx\\)\\(${ID},\\{\\}\\):null`), "no projects");

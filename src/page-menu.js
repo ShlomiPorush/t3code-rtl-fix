@@ -1,22 +1,24 @@
 "use strict";
 
 const ID = "[\\w$]+";
-const MENU_URL_PATTERN = "t3code://app/assets/diffRendering-*.js";
-const MENU_URL = /^t3code:\/\/app\/assets\/diffRendering-[^/]*\.js$/;
+const MENU_URL_PATTERNS = ["t3code://app/assets/diffRendering-*.js", "t3code://app/assets/ownerWindow-*.js"];
+const MENU_URL = /^t3code:\/\/app\/assets\/(?:diffRendering|ownerWindow)-[^/]*\.js$/;
 const MIRRORED = 'document.documentElement.getAttribute("data-t3-rtl-app")==="on"';
 
 const SITES = {
   switch: new RegExp(
-    `contextMenu:\\{show:async\\((${ID}),(${ID}),(${ID})\\)=>(window\\.desktopBridge\\?window\\.desktopBridge\\.showContextMenu\\(\\1,\\2,\\3\\):)(${ID})\\(\\1,\\2,\\3\\),` +
-      `close:async\\(\\)=>\\{(window\\.desktopBridge\\|\\|)${ID}\\(\\)\\}\\}`,
+    `contextMenu:\\{show:async\\((${ID}),(${ID}),(${ID})(?:,(${ID}))?\\)=>(?:\\{let (${ID})=await ${ID}\\(\\);return )?` +
+      `(window\\.desktopBridge(?:&&window\\.desktopBridge\\.getClientPlatform\\(\\)!==\`darwin\`)?\\?window\\.desktopBridge\\.showContextMenu\\(\\1,\\2,\\3\\):)` +
+      `(${ID})\\(\\1,\\2,\\3(?:,\\5,\\4\\?\\.minWidth)?\\)\\}?,` +
+      `close:async\\(\\)=>\\{(window\\.desktopBridge\\|\\|)?${ID}\\(\\)\\}\\}`,
     "g",
   ),
   keys: new RegExp(`switch\\((${ID})\\.key\\)\\{case\`ArrowDown\`:`, "g"),
   submenu: new RegExp(`let (${ID})=${ID}\\.getBoundingClientRect\\(\\),${ID}=\\1\\.right\\+4,${ID}=\\1\\.top;`, "g"),
-  menu: new RegExp(`requestAnimationFrame\\(\\(\\)=>\\{if\\(!(${ID})\\)\\{(${ID})\\((${ID}),(${ID}),(${ID})\\);return\\}`, "g"),
+  menu: new RegExp(`requestAnimationFrame\\(\\(\\)=>\\{if\\(!(${ID})\\)\\{(${ID})\\((${ID}),(${ID}),(${ID})((?:,${ID})?)\\);return\\}`, "g"),
   "submenu side": new RegExp(
-    `;let\\{width:(${ID})\\}=${ID}\\.getBoundingClientRect\\(\\),(${ID})=(${ID})\\.getBoundingClientRect\\(\\)\\.left-4,(${ID})=window\\.innerWidth-(${ID});` +
-      `${ID}\\(${ID},(\\1>\\4&&\\2>\\4\\?\\2-\\1:\\5),${ID}\\)\\}\\)`,
+    `;let\\{width:(${ID})\\}=${ID}\\.getBoundingClientRect\\(\\),(${ID})=(${ID})\\.getBoundingClientRect\\(\\)\\.left-4,(${ID})=(${ID})\\.innerWidth-(${ID});` +
+      `${ID}\\(${ID},(\\1>\\4&&\\2>\\4\\?\\2-\\1:\\6),${ID}(?:,${ID})?\\)\\}\\)`,
     "g",
   ),
 };
@@ -28,7 +30,7 @@ function find(source) {
     if (matches.length !== 1) return { problem: `context menu ${name}: ${matches.length} matches` };
     found[name] = matches[0];
   }
-  const start = source.indexOf(`function ${found.switch[5]}(`);
+  const start = source.indexOf(`function ${found.switch[7]}(`);
   const inMenu = [found.keys, found.submenu, found.menu, found["submenu side"]].map((match) => match.index);
   const end = Math.max(...inMenu);
   if (start < 0 || Math.min(...inMenu) < start || /\bfunction[\s*(]/.test(source.slice(start + 1, end))) {
@@ -38,17 +40,17 @@ function find(source) {
 }
 
 function edits({ switch: choice, keys, submenu, menu, "submenu side": side }) {
-  const [, , , , native, , nativeClose] = choice;
+  const [, , , , , , native, , nativeClose] = choice;
   const [, key] = keys;
   const [, button] = submenu;
-  const [, trigger, place, element, left, top] = menu;
-  const [, width, , opener, , start, flip] = side;
+  const [, trigger, place, element, left, top, owner] = menu;
+  const [, width, , opener, , view, start, flip] = side;
   const at = (match, text) => match.index + match[0].indexOf(text);
   const nativeCloseAt = choice.index + choice[0].lastIndexOf(nativeClose);
   const right = `${opener}.getBoundingClientRect().right`;
   return [
     { at: at(choice, native), length: 0, text: "!document.hasFocus()&&" },
-    { at: nativeCloseAt, length: nativeClose.length, text: "" },
+    ...(nativeClose ? [{ at: nativeCloseAt, length: nativeClose.length, text: "" }] : []),
     {
       at: at(keys, `${key}.key`),
       length: `${key}.key`.length,
@@ -64,12 +66,12 @@ function edits({ switch: choice, keys, submenu, menu, "submenu side": side }) {
       length: menu[0].length,
       text:
         `requestAnimationFrame(()=>{if(!${trigger}){${MIRRORED}&&(${element}.style.width=\`max-content\`,${element}.style.maxWidth=\`min(24rem, calc(100vw - 0.5rem))\`);` +
-        `${place}(${element},${MIRRORED}?${left}-${element}.getBoundingClientRect().width:${left},${top});return}`,
+        `${place}(${element},${MIRRORED}?${left}-${element}.getBoundingClientRect().width:${left},${top}${owner});return}`,
     },
     {
       at: at(side, flip),
       length: flip.length,
-      text: `${MIRRORED}?${width}>${start}&&window.innerWidth-${right}-4>${start}?${right}+4:${start}-${width}:${flip}`,
+      text: `${MIRRORED}?${width}>${start}&&${view}.innerWidth-${right}-4>${start}?${right}+4:${start}-${width}:${flip}`,
     },
   ];
 }
@@ -84,4 +86,4 @@ function patchPageMenu(source) {
   return { applied: true, source: patched };
 }
 
-module.exports = { MENU_URL, MENU_URL_PATTERN, patchPageMenu };
+module.exports = { MENU_URL, MENU_URL_PATTERNS, patchPageMenu };
