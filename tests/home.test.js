@@ -9,7 +9,7 @@ const { ROUTE_URL, ROUTE_URL_PATTERN, patchHomeRoute } = require("../src/home-ro
 const { BACKGROUND_MS, FRESH_MS, LANES, createHomeGithub, readAlerts, readAnswer, readRequest, stageOf } = require("../src/home-github");
 const { createWorkingShelfService, URL_PATTERN } = require("../src/working-shelf");
 const { CARDS_URL_PATTERNS, SELECTION_URL_PATTERN } = require("../src/sidebar-popups");
-const { MENU_URL_PATTERN } = require("../src/page-menu");
+const { MENU_URL_PATTERNS } = require("../src/page-menu");
 const { GROUPS_URL_PATTERN } = require("../src/hidden-projects");
 const { ISSUE_ROWS_URL_PATTERN } = require("../src/pull-request-rows");
 const { createExtrasService } = require("../src/extras");
@@ -106,7 +106,7 @@ function connection(body) {
 test("one watch covers T3 Code's main script and its start route", async () => {
   const { calls, send } = connection("");
   await createWorkingShelfService({ send, sections: () => ({}), home: () => true }).enable();
-  assert.deepEqual(calls[0].params.patterns.map((pattern) => pattern.urlPattern), [URL_PATTERN, ROUTE_URL_PATTERN, ...CARDS_URL_PATTERNS, GROUPS_URL_PATTERN, ISSUE_ROWS_URL_PATTERN, SELECTION_URL_PATTERN, MENU_URL_PATTERN]);
+  assert.deepEqual(calls[0].params.patterns.map((pattern) => pattern.urlPattern), [URL_PATTERN, ROUTE_URL_PATTERN, ...CARDS_URL_PATTERNS, GROUPS_URL_PATTERN, ISSUE_ROWS_URL_PATTERN, SELECTION_URL_PATTERN, ...MENU_URL_PATTERNS]);
   assert.match(ROUTE_ADDRESS, ROUTE_URL);
   assert.doesNotMatch("t3code://app/assets/_chat.index-a/evil.js", ROUTE_URL);
 });
@@ -843,6 +843,7 @@ test("a card says what its agent does, and a computer that is not connected has 
   assert.match(card({ ...done, lastVisitedAt: before(2) }), /Finished/);
   assert.doesNotMatch(card({ ...done, lastVisitedAt: before(0.5) }), /Finished/);
   assert.doesNotMatch(card(done), /Finished/);
+  assert.doesNotMatch(card({ ...done, lastVisitedAt: before(2), source: { latestRunQuiet: true } }), /Finished/);
   assert.doesNotMatch(card({ latestRun: { status: "interrupted", completedAt: before(1) }, lastVisitedAt: before(2) }), /Finished/);
 });
 
@@ -979,6 +980,19 @@ test("T3 Code 0.1.16's project icon, which leaves the icon kinds to a helper of 
   const shared = {
     ProjectIcon(e) {
       "let n=Iq(e.project,e.className);if(e.defer)return 0";
+      drawn.push(e.project.id);
+      return null;
+    },
+  };
+  renderHome({ projects: [project("app", "o/app")], threads: [thread()], others: [shared] });
+  assert.ok(drawn.length > 0 && drawn.every((id) => id === "app"), JSON.stringify(drawn));
+});
+
+test("T3 Code 0.1.17's project icon, which passes only the project's icon to that helper, is found too", () => {
+  const drawn = [];
+  const shared = {
+    ProjectIcon(e) {
+      "let n=ZG(e.project.projectIcon,e.className);if(e.defer)return 0";
       drawn.push(e.project.id);
       return null;
     },

@@ -32,7 +32,10 @@ function homeView({
       return null;
     };
     parts = {
-      Icon: only("projectIcon?.kind===`monogram`", "projectIcon?.kind===`emoji`") || only("(e.project,e.className)", "e.defer"),
+      Icon:
+        only("projectIcon?.kind===`monogram`", "projectIcon?.kind===`emoji`") ||
+        only("(e.project,e.className)", "e.defer") ||
+        only("(e.project.projectIcon,e.className)", "e.defer"),
       useOpenPull: only("instanceof HTMLAnchorElement", "stopPropagation", "threadRef:") || (() => null),
       useThreadMenu: only("openMenu:", "readMenu:", "contextMenu.show("),
       useProjectGroups: only("sidebarProjectGroupingMode", "sidebarProjectSortOrder"),
@@ -72,7 +75,7 @@ function homeView({
     const run = thread.latestRun;
     if (run?.status === "failed") return "fail";
     const unread = thread.lastVisitedAt && timeOf(run?.completedAt) > timeOf(thread.lastVisitedAt);
-    return unread && run.status !== "interrupted" && run.status !== "cancelled" ? "done" : "idle";
+    return unread && run.status !== "interrupted" && run.status !== "cancelled" && thread.source?.latestRunQuiet !== true ? "done" : "idle";
   }
 
   // T3 Code's own rule: a snoozed thread comes back early when something new

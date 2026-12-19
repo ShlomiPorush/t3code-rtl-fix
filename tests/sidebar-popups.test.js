@@ -102,10 +102,16 @@ test("the card alignment is changed only where it is found exactly once", () => 
 });
 
 test("the card script's address matches the pattern the browser watches", () => {
-  assert.deepEqual(CARDS_URL_PATTERNS, ["t3code://app/assets/issuePresentation-*.js", "t3code://app/assets/issues-*.js", "t3code://app/assets/collapsible-*.js"]);
+  assert.deepEqual(CARDS_URL_PATTERNS, [
+    "t3code://app/assets/issuePresentation-*.js",
+    "t3code://app/assets/issues-*.js",
+    "t3code://app/assets/collapsible-*.js",
+    "t3code://app/assets/PierreEntryIcon-*.js",
+  ]);
   assert.ok(CARDS_URL.test("t3code://app/assets/issuePresentation-MEUMiYYk.js"));
   assert.ok(CARDS_URL.test("t3code://app/assets/issues-7LMblbKf.js"));
   assert.ok(CARDS_URL.test("t3code://app/assets/collapsible-DDFZ63O2.js"));
+  assert.ok(CARDS_URL.test("t3code://app/assets/PierreEntryIcon-CBgEP0BP.js"));
   assert.ok(!CARDS_URL.test("t3code://app/assets/issues-a/evil.js"));
   assert.ok(!CARDS_URL.test("t3code://app/assets/main-GgskcymW.js"));
 });
@@ -211,6 +217,33 @@ test("the actions over a selection near the thread's edge stay inside the thread
   const { source } = patchSelectionActions(TOOLBAR_PLACEMENT);
   assert.equal(toolbarX(source, { lines: [{ left: 900, right: 970 }] }), 980 - 8 - 220);
   assert.equal(toolbarX(source, { lines: [{ left: 305, right: 330 }] }), 300 + 8);
+});
+
+const TOOLBAR_PLACEMENT_017 = TOOLBAR_PLACEMENT.replace(
+  "function placeToolbar(Ic,l,s){",
+  "function placeToolbar(Ic,l,s,a){",
+).replace("{...s.placement,size:", "{...s.placement,release:a?s.placement.release??null:null,size:");
+
+const T3_017_TOOLBAR_PLACE = ({ release, ...placement }) =>
+  release ? T3_TOOLBAR_PLACE({ ...placement, anchorLeft: release.x - 16 }) : T3_TOOLBAR_PLACE(placement);
+
+function toolbarX017(source, { release = null, canCite = true } = {}) {
+  const selection = {
+    placement: { bounds: { left: 300, right: 980 }, selection: { left: 600, right: 700 }, anchorLeft: 376, release },
+    sourceAnchor: { range: { getClientRects: () => [{ left: 600, right: 700 }] } },
+  };
+  const toolbar = { current: { offsetWidth: 220, offsetHeight: 38, style: {} } };
+  const place = new Function(`${source}\nreturn placeToolbar;`)();
+  return place(T3_017_TOOLBAR_PLACE, toolbar, selection, canCite);
+}
+
+test("in T3 Code 0.1.17 the actions open where the pointer let go, and over the selection's first line without a pointer", () => {
+  const result = patchSelectionActions(TOOLBAR_PLACEMENT_017);
+  assert.equal(result.applied, true, result.problem);
+  assert.equal(toolbarX017(TOOLBAR_PLACEMENT_017), 376);
+  assert.equal(toolbarX017(result.source), 650 - 110);
+  assert.equal(toolbarX017(result.source, { release: { x: 640, y: 200 } }), 624);
+  assert.equal(toolbarX017(result.source, { release: { x: 640, y: 200 }, canCite: false }), 650 - 110);
 });
 
 test("the placement of the selection's actions is changed only where it is found exactly once", () => {
