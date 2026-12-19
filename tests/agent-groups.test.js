@@ -294,6 +294,12 @@ test("the patched thread watcher lets the fix ask T3 Code to take a thread out o
   ]);
 });
 
+test("the thread watcher of T3 Code 0.1.17, which also keeps the previous threads, is changed too", () => {
+  const result = patchAgentGroups(T3_WATCHER.replace("let t=new Set;", "let t=new Set,p=[];"));
+  assert.equal(result.applied, true, result.problem);
+  assert.match(result.source, /function iE\(e\)\{globalThis\.t3RtlFixUngroupThread\$=.*;let t=new Set,p=\[\];return/);
+});
+
 test("the thread watcher is changed only when its places are found exactly once", () => {
   assert.equal(patchAgentGroups(T3_WATCHER.replace("kl.threadShellsAtom", "kl.threadRefsAtom")).problem, "thread watcher: 0 matches");
   assert.equal(patchAgentGroups(T3_WATCHER + T3_WATCHER).problem, "thread watcher: 2 matches");

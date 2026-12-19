@@ -118,7 +118,7 @@ function patchAgentGroups(source) {
   const unchanged = (problem) => ({ source, applied: false, problem });
   if (typeof source !== "string") return unchanged("not text");
   if (source.includes(PAGE_HOOK)) return unchanged("already changed");
-  const watcher = [...source.matchAll(new RegExp(`function ${ID}\\((${ID})\\)\\{let ${ID}=new Set;return \\1\\.subscribe\\(${ID}\\.threadShellsAtom,`, "g"))];
+  const watcher = [...source.matchAll(new RegExp(`function ${ID}\\((${ID})\\)\\{let ${ID}=new Set(?:,${ID}=\\[\\])?;return \\1\\.subscribe\\(${ID}\\.threadShellsAtom,`, "g"))];
   if (watcher.length !== 1) return unchanged(`thread watcher: ${watcher.length} matches`);
   const [found, registry] = watcher[0];
   const bodyAt = watcher[0].index + found.indexOf("{") + 1;
