@@ -76,7 +76,7 @@ function builderEdit(source, builderAt) {
   const builderEnd = builderAt + 1 + builderLength;
   const grouped = single(
     source,
-    new RegExp(`\\{projects:${ID}===\`manual\`\\?${ID}:(${ID}),groupScratchProjects:`),
+    new RegExp(`\\{projects:${ID}===\`manual\`\\?${ID}:(${ID}),(?:excludedEnvironmentIds:${ID},)?groupScratchProjects:`),
     "grouped projects",
     builderAt,
     builderEnd,
@@ -98,10 +98,10 @@ function patchHiddenProjectGroups(source, hidden) {
   const unchanged = (problem) => ({ source, applied: false, problem });
   const refusal = refused(source, hidden);
   if (refusal) return unchanged(refusal);
-  const grouped = single(source, new RegExp(`\\{projects:${ID}===\`manual\`\\?${ID}:${ID},groupScratchProjects:`), "grouped projects");
+  const grouped = single(source, new RegExp(`\\{projects:${ID}===\`manual\`\\?${ID}:${ID},(?:excludedEnvironmentIds:${ID},)?groupScratchProjects:`), "grouped projects");
   if (grouped.problem) return unchanged(grouped.problem);
   const builderAt = source.lastIndexOf("function ", grouped.match.index);
-  if (!/^function [\w$]+\(\)\{/.test(source.slice(builderAt))) return unchanged("grouped projects: not in a hook");
+  if (!/^function [\w$]+\((?:[\w$]+)?\)\{/.test(source.slice(builderAt))) return unchanged("grouped projects: not in a hook");
   const projects = builderEdit(source, builderAt);
   if (projects.problem) return unchanged(projects.problem);
   return {
@@ -117,7 +117,7 @@ function patchHiddenProjects(source, hidden) {
 
   const returned = single(
     source,
-    new RegExp(`\\(${ID}=\\{projects:${ID},serverConfigs:${ID},projectGroups:(${ID}),environmentLabelById:${ID},`),
+    new RegExp(`\\(${ID}=\\{(?:environments:${ID},)?projects:${ID},serverConfigs:${ID},projectGroups:(${ID}),environmentLabelById:${ID},`),
     "project groups",
   );
   if (returned.problem) return unchanged(returned.problem);
@@ -125,15 +125,15 @@ function patchHiddenProjects(source, hidden) {
   const hook = source.slice(hookAt, returned.match.index);
   const taken = single(
     source,
-    new RegExp(`[,;]\\{projects:(${ID}),serverConfigs:${ID},projectGroups:${ID},environmentLabelById:${ID}(?:,[^{}]*)?\\}=(${ID})\\(\\)`),
+    new RegExp(`[,;]\\{(?:environments:${ID},)?projects:(${ID}),serverConfigs:${ID},projectGroups:${ID},environmentLabelById:${ID}(?:,[^{}]*)?\\}=(${ID})\\((?:${ID})?\\)`),
     "sidebar projects",
   );
   if (taken.problem) return unchanged(taken.problem);
-  if (!hook.startsWith(`function ${taken.match[2]}(){`)) return unchanged("project groups: not the sidebar's hook");
-  const built = single(hook, new RegExp(`,${escapeId(returned.match[1])}=(${ID})\\(\\),`), "project groups builder");
+  if (!new RegExp(`^function ${escapeId(taken.match[2])}\\((?:${ID})?\\)\\{`).test(hook)) return unchanged("project groups: not the sidebar's hook");
+  const built = single(hook, new RegExp(`,${escapeId(returned.match[1])}=(${ID})\\((?:${ID})?\\),`), "project groups builder");
   if (built.problem) return unchanged(built.problem);
   const builderName = escapeId(built.match[1]);
-  const builder = single(source, new RegExp(`function ${builderName}\\(\\)\\{`), "project groups builder function");
+  const builder = single(source, new RegExp(`function ${builderName}\\((?:${ID})?\\)\\{`), "project groups builder function");
   let projects = null;
   if (builder.problem) {
     const imported = new RegExp(`import\\{[^}]* as ${builderName}[,}][^;]*?from"\\./useSidebarProjectGroups-[^"/]*\\.js"`);

@@ -44,7 +44,7 @@ const {
 } = require("./sidebar-popups");
 const { ISSUE_ROW_MARKER, ISSUE_ROWS_URL, ISSUE_ROWS_URL_PATTERN, patchCardRows, patchIssueRows } = require("./pull-request-rows");
 const { GROUPS_URL, GROUPS_URL_PATTERN, patchHiddenProjectGroups, patchHiddenProjects } = require("./hidden-projects");
-const { MENU_URL, MENU_URL_PATTERN, patchPageMenu } = require("./page-menu");
+const { MENU_URL, MENU_URL_PATTERNS, patchPageMenu } = require("./page-menu");
 
 const ID = "[\\w$]+";
 const URL_PATTERN = "t3code://app/assets/main-*.js";
@@ -111,11 +111,6 @@ function translated(text, context) {
   return `(?:\`${text}\`,\\{\\$context:\`${context}\`\\}|\\{\\$_hash:\`[0-9a-f]+\`,\\$_tree:\`${text}\`,context:\`${context}\`\\})`;
 }
 
-// A thread is Done when it is ready and unread by the functions of T3 Code's own
-// label, unless its run failed, which that label can also call Done. A thread
-// that waits for input is in the section until it is answered. T3 Code marks
-// a thread read when it opens, so the open thread stays until it is left, but a
-// thread that finishes while it is open does not enter.
 function doneHook({ status, unread, lastVisited, visits }) {
   return (
     `function ${DONE_HOOK}(threads,keyOf,openKey,react,useStored,schema){` +
@@ -124,13 +119,85 @@ function doneHook({ status, unread, lastVisited, visits }) {
     `const key=keyOf(e),thread={...e,lastVisitedAt:${lastVisited}(e.lastVisitedAt,visited[key])};` +
     `return ${status}(thread)==="ready"&&(key===openKey?kept.current.has(key):${unread}(thread)&&e.latestRun.status!=="failed")` +
     "}).sort((a,b)=>Date.parse(b.latestRun?.completedAt)-Date.parse(a.latestRun?.completedAt))," +
-    `done=[...threads.filter(e=>${status}(e)==="input"),...finished];` +
+    `done=[...threads.filter(e=>["input","action"].includes(${status}(e))),...finished];` +
     "react.useLayoutEffect(()=>{kept.current=new Set(done.map(keyOf))});" +
     "const rows=expanded?done:done.filter(e=>keyOf(e)===openKey);" +
-    `const count=done.filter(e=>keyOf(e)!==openKey||${status}(e)==="input").length;` +
+    `const count=done.filter(e=>keyOf(e)!==openKey||["input","action"].includes(${status}(e))).length;` +
     "return{threads:done,count,rows,expanded,toggle:()=>setExpanded(e=>!e),items:done.length===0?[]:" +
     '[{kind:"marker",marker:"done-header"},...rows.map(e=>({kind:"thread",key:keyOf(e),section:"done"}))]}}'
   );
+}
+
+function doneLabelSites(source) {
+  const inRow = single(
+    source,
+    new RegExp(
+      `[,;](${ID})=(${ID})\\(\\{\\.\\.\\.(${ID}),lastVisitedAt:(${ID})\\}\\),` +
+        `(${ID})=(${ID})\\(\\{\\.\\.\\.\\3,lastVisitedAt:\\4\\}\\),`,
+    ),
+    "done label",
+  );
+  if (!inRow.problem) return doneLabelInRow(source, inRow.match);
+  const helper = single(
+    source,
+    new RegExp(
+      `function (${ID})\\((${ID}),(${ID}),${ID},${ID}\\)\\{let ${ID}=(${ID})\\(\\{\\.\\.\\.\\2,lastVisitedAt:\\3\\}\\),` +
+        `${ID}=(${ID})\\(\\{\\.\\.\\.\\2,lastVisitedAt:\\3\\}\\),`,
+    ),
+    "done label",
+  );
+  if (helper.problem) return inRow;
+  return doneLabelInHelper(source, helper.match);
+}
+
+function doneLabelInRow(source, match) {
+  const [, isUnread, unread, thread, visited, rowStatus, status] = match;
+  const text = single(
+    source,
+    new RegExp(
+      `=${escapeId(rowStatus)}===\`preparing\`\\|\\|[^;]*?:${escapeId(isUnread)}\\?` +
+        `\\{label:${ID}\\((${translated("Done", "thread status")})\\)`,
+    ),
+    "done label text",
+    match.index,
+    match.index + LABEL_WINDOW,
+  );
+  if (text.problem) return text;
+  const visits = single(
+    source,
+    new RegExp(`let (${ID})=(${ID})\\(${ID}\\),${escapeId(visited)}=(${ID})\\(${escapeId(thread)}\\.lastVisitedAt,\\1\\)`),
+    "done visits",
+    Math.max(0, match.index - LABEL_WINDOW),
+    match.index,
+  );
+  if (visits.problem) return visits;
+  if (hasFunction(source, visits.match.index, text.match.index)) return { problem: "done label: not in one component" };
+  return {
+    status,
+    unread,
+    visits: visits.match[2],
+    lastVisited: visits.match[3],
+    doneLabel: (translate) => `${translate}(${text.match[1]})`,
+  };
+}
+
+function doneLabelInHelper(source, match) {
+  const [, helper, , , unread, status] = match;
+  const text = single(source, new RegExp(`:${ID}\\.unread\\?\\{label:${ID}\\(\\{context:\`thread status\`\\}\\)\`Done\`,`), "done label text");
+  if (text.problem) return text;
+  const visits = single(
+    source,
+    new RegExp(`let (${ID})=(${ID})\\(${ID}\\),(${ID})=(${ID})\\((${ID})\\.lastVisitedAt,\\1\\)(?=[^]{0,${LABEL_WINDOW}}?=${escapeId(helper)}\\(\\5,\\3,)`),
+    "done visits",
+  );
+  if (visits.problem) return visits;
+  return {
+    status,
+    unread,
+    visits: visits.match[2],
+    lastVisited: visits.match[4],
+    doneLabel: (translate) => `${translate}({context:\`thread status\`})\`Done\``,
+  };
 }
 
 function doneHookSites(source, { inHook, call, groupsOn, expanded, openRow, hookAt }) {
@@ -143,42 +210,15 @@ function doneHookSites(source, { inHook, call, groupsOn, expanded, openRow, hook
   const sectionOf = inHook("done sections", new RegExp(`,\\[${ID},\`settled\`\\](?=\\]\\)for\\()`));
   if (sectionOf.problem) return sectionOf;
 
-  const label = single(
-    source,
-    new RegExp(
-      `[,;](${ID})=(${ID})\\(\\{\\.\\.\\.(${ID}),lastVisitedAt:(${ID})\\}\\),` +
-        `(${ID})=(${ID})\\(\\{\\.\\.\\.\\3,lastVisitedAt:\\4\\}\\),`,
-    ),
-    "done label",
-  );
+  const label = doneLabelSites(source);
   if (label.problem) return label;
-  const [, isUnread, unread, thread, visited, rowStatus, status] = label.match;
-  const text = single(
-    source,
-    new RegExp(
-      `=${escapeId(rowStatus)}===\`preparing\`\\|\\|[^;]*?:${escapeId(isUnread)}\\?` +
-        `\\{label:${ID}\\((${translated("Done", "thread status")})\\)`,
-    ),
-    "done label text",
-    label.match.index,
-    label.match.index + LABEL_WINDOW,
-  );
-  if (text.problem) return text;
-  const visits = single(
-    source,
-    new RegExp(`let (${ID})=(${ID})\\(${ID}\\),${escapeId(visited)}=(${ID})\\(${escapeId(thread)}\\.lastVisitedAt,\\1\\)`),
-    "done visits",
-    Math.max(0, label.match.index - LABEL_WINDOW),
-    label.match.index,
-  );
-  if (visits.problem) return visits;
-  if (hasFunction(source, visits.match.index, text.match.index)) return { problem: "done label: not in one component" };
+  const { status, unread } = label;
 
   const names = {
     status,
     unread,
-    visits: visits.match[2],
-    lastVisited: visits.match[3],
+    visits: label.visits,
+    lastVisited: label.lastVisited,
   };
   const foreign = Object.keys(names).find((key) => !isModuleName(source, names[key]));
   if (foreign) return { problem: `done hook: ${foreign} is not a name of the module` };
@@ -186,7 +226,7 @@ function doneHookSites(source, { inHook, call, groupsOn, expanded, openRow, hook
   const [, groupsName, activeName] = call.match;
   const sectionsEnd = sectionOf.match.index + sectionOf.match[0].length;
   return {
-    doneLabel: text.match[1],
+    doneLabel: label.doneLabel,
     edits: [
       { start: hookAt, end: hookAt, text: doneHook(names) },
       {
@@ -242,7 +282,7 @@ function doneListSites(source, { folderList, from, doneLabel }) {
         end: header.match.index,
         text:
           `case\`done-header\`:${list}.push((0,${jsx}.jsx)(${component},{marker:\`done-header\`,className:\`${GROUP_LOOK_CLASS}\`,` +
-          `label:${translate}(${doneLabel}),count:${DONE}.count,` +
+          `label:${doneLabel(translate)},count:${DONE}.count,` +
           `toggle:{expanded:${DONE}.expanded,onToggle:${DONE}.toggle}},\`done-shelf-header\`));break${block ? ` ${block}` : ""};`,
       },
       { start: shelfEnd, end: shelfEnd, text: "e.marker===`done-header`?`done`:" },
@@ -401,7 +441,7 @@ function patchSidebarChunk(source, sections) {
   const returned = inHook(
     "keyboard order",
     new RegExp(
-      `\\{\\.\\.\\.${ID},threads:${ID},[^{}]*?projectFolders:${folderList},` +
+      `\\{\\.\\.\\.${ID},(?:${ID}:${ID},)*?threads:${ID},[^{}]*?projectFolders:${folderList},` +
         `[^{}]*?orderedThreadKeys:${escapeId(keys.match[1])}\\.map\\(`,
     ),
   );
@@ -725,7 +765,7 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
   async function enable() {
     try {
       await send("Fetch.enable", {
-        patterns: [URL_PATTERN, ROUTE_URL_PATTERN, ...CARDS_URL_PATTERNS, GROUPS_URL_PATTERN, ISSUE_ROWS_URL_PATTERN, SELECTION_URL_PATTERN, MENU_URL_PATTERN].map((urlPattern) => ({ urlPattern, resourceType: "Script", requestStage: "Response" })),
+        patterns: [URL_PATTERN, ROUTE_URL_PATTERN, ...CARDS_URL_PATTERNS, GROUPS_URL_PATTERN, ISSUE_ROWS_URL_PATTERN, SELECTION_URL_PATTERN, ...MENU_URL_PATTERNS].map((urlPattern) => ({ urlPattern, resourceType: "Script", requestStage: "Response" })),
       });
       return true;
     } catch (error) {
