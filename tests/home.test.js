@@ -843,6 +843,7 @@ test("a card says what its agent does, and a computer that is not connected has 
   assert.match(card({ ...done, lastVisitedAt: before(2) }), /Finished/);
   assert.doesNotMatch(card({ ...done, lastVisitedAt: before(0.5) }), /Finished/);
   assert.doesNotMatch(card(done), /Finished/);
+  assert.doesNotMatch(card({ ...done, lastVisitedAt: before(2), source: { latestRunQuiet: true } }), /Finished/);
   assert.doesNotMatch(card({ latestRun: { status: "interrupted", completedAt: before(1) }, lastVisitedAt: before(2) }), /Finished/);
 });
 

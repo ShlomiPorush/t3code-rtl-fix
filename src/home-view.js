@@ -75,7 +75,7 @@ function homeView({
     const run = thread.latestRun;
     if (run?.status === "failed") return "fail";
     const unread = thread.lastVisitedAt && timeOf(run?.completedAt) > timeOf(thread.lastVisitedAt);
-    return unread && run.status !== "interrupted" && run.status !== "cancelled" ? "done" : "idle";
+    return unread && run.status !== "interrupted" && run.status !== "cancelled" && thread.source?.latestRunQuiet !== true ? "done" : "idle";
   }
 
   // T3 Code's own rule: a snoozed thread comes back early when something new

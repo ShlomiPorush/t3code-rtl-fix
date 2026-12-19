@@ -44,7 +44,7 @@ const {
 } = require("./sidebar-popups");
 const { ISSUE_ROW_MARKER, ISSUE_ROWS_URL, ISSUE_ROWS_URL_PATTERN, patchCardRows, patchIssueRows } = require("./pull-request-rows");
 const { GROUPS_URL, GROUPS_URL_PATTERN, patchHiddenProjectGroups, patchHiddenProjects } = require("./hidden-projects");
-const { MENU_MARKER, MENU_URL, MENU_URL_PATTERNS, patchPageMenu } = require("./page-menu");
+const { MENU_URL, MENU_URL_PATTERNS, patchPageMenu } = require("./page-menu");
 
 const ID = "[\\w$]+";
 const URL_PATTERN = "t3code://app/assets/main-*.js";
@@ -133,8 +133,6 @@ function doneHook({ status, unread, lastVisited, visits }) {
   );
 }
 
-// T3 Code up to 0.1.16 builds a row's status label in the row component, and
-// 0.1.17 in a helper that the row calls with the thread and its last visit.
 function doneLabelSites(source) {
   const inRow = single(
     source,
@@ -760,7 +758,7 @@ function createWorkingShelfService({ send, sections, home = () => false, hidden 
       patch: patchSelectionActions,
       changed: "the actions on selected text open above the selection",
     },
-    menu: { name: "context menu", isOn: () => true, patch: (text) => (text.includes(MENU_MARKER) ? patchPageMenu(text) : null), changed: "right-click menus open in T3 Code's own menu" },
+    menu: { name: "context menu", isOn: () => true, patch: patchPageMenu, changed: "right-click menus open in T3 Code's own menu" },
     groups: {
       name: "project groups",
       isOn: () => hidden().length > 0,

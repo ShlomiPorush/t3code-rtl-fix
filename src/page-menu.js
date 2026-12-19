@@ -3,7 +3,6 @@
 const ID = "[\\w$]+";
 const MENU_URL_PATTERNS = ["t3code://app/assets/diffRendering-*.js", "t3code://app/assets/ownerWindow-*.js"];
 const MENU_URL = /^t3code:\/\/app\/assets\/(?:diffRendering|ownerWindow)-[^/]*\.js$/;
-const MENU_MARKER = "contextMenu:{show:async(";
 const MIRRORED = 'document.documentElement.getAttribute("data-t3-rtl-app")==="on"';
 
 const SITES = {
@@ -87,4 +86,4 @@ function patchPageMenu(source) {
   return { applied: true, source: patched };
 }
 
-module.exports = { MENU_MARKER, MENU_URL, MENU_URL_PATTERNS, patchPageMenu };
+module.exports = { MENU_URL, MENU_URL_PATTERNS, patchPageMenu };

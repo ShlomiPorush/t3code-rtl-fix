@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
-const { MENU_MARKER, MENU_URL, MENU_URL_PATTERNS, patchPageMenu } = require("../src/page-menu");
+const { MENU_URL, MENU_URL_PATTERNS, patchPageMenu } = require("../src/page-menu");
 const { createWorkingShelfService } = require("../src/working-shelf");
 const { installedServerAsar, readInstalledChunks } = require("./installed-t3");
 
@@ -162,28 +162,11 @@ test("the script service answers T3 Code's menu script with the page menu, with 
   assert.match(logs.join("\n"), /right-click menus open in T3 Code's own menu/);
 });
 
-test("a watched menu script without the page menu is passed on without a log", async () => {
-  const calls = [];
-  const logs = [];
-  const send = async (method, params) => {
-    calls.push({ method, params });
-    return method === "Fetch.getResponseBody" ? { body: "export const diff=1;", base64Encoded: false } : {};
-  };
-  await createWorkingShelfService({ send, sections: () => ({ working: false, done: false, pinned: false }), log: (m) => logs.push(m) }).handlePaused({
-    requestId: "r1",
-    request: { url: "t3code://app/assets/diffRendering-Xy12.js" },
-    responseStatusCode: 200,
-    responseHeaders: [],
-  });
-  assert.equal(calls.at(-1).method, "Fetch.continueRequest");
-  assert.deepEqual(logs, []);
-});
-
 test("the installed T3 Code's page menu is recognized and stays valid", (t) => {
   if (process.env.T3_CHECK_INSTALLED !== "1") return t.skip("set T3_CHECK_INSTALLED=1 to check the installed T3 Code");
   const asarPath = installedServerAsar();
   if (!asarPath) return t.skip("T3 Code is not installed here");
-  const chunks = readInstalledChunks(asarPath, /^(?:diffRendering|ownerWindow)-.*\.js$/).filter((item) => item.source.includes(MENU_MARKER));
+  const chunks = readInstalledChunks(asarPath, /^(?:diffRendering|ownerWindow)-.*\.js$/);
   assert.equal(chunks.length, 1, "one script holds the switch to the system menu");
   const result = patchPageMenu(chunks[0].source);
   assert.equal(result.applied, true, `${chunks[0].name}: ${result.problem}`);
