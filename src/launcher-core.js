@@ -83,6 +83,7 @@ function prepareCore({ send, log, rootDirectory }) {
   let sidebarSections = sectionsOf(initialSettings);
   let homePage = initialSettings.homePage === true;
   let hiddenProjects = initialSettings.hiddenProjects || [];
+  let groupAgentLaunches = initialSettings.groupAgentLaunches === true;
   let workingShelf = null;
   let forgetScripts = null;
   let workingShelfWatch = null;
@@ -94,6 +95,7 @@ function prepareCore({ send, log, rootDirectory }) {
       sections: () => sidebarSections,
       home: () => homePage,
       hidden: () => hiddenProjects,
+      ungroupAgentLaunches: () => !groupAgentLaunches && agentGroups !== null,
       log,
     });
   } catch (error) {
@@ -111,17 +113,19 @@ function prepareCore({ send, log, rootDirectory }) {
     return workingShelfWatch;
   }
 
-  async function switchScripts(next, nextHome, nextHidden) {
+  async function switchScripts(next, nextHome, nextHidden, nextGroupLaunches) {
     const sameHidden = JSON.stringify(nextHidden) === JSON.stringify(hiddenProjects);
-    if (nextHome === homePage && sameHidden && Object.keys(next).every((name) => next[name] === sidebarSections[name])) return;
+    const same = nextHome === homePage && sameHidden && nextGroupLaunches === groupAgentLaunches;
+    if (same && Object.keys(next).every((name) => next[name] === sidebarSections[name])) return;
     sidebarSections = next;
     homePage = nextHome;
     hiddenProjects = nextHidden;
+    groupAgentLaunches = nextGroupLaunches;
     const watching = await watchWorkingShelf();
     if (!watching) return;
     const reloaded = await workingShelf.reloadWindows([...appPages.values()]);
     const state = (on) => (on ? "on" : "off");
-    log(`Home page ${state(homePage)}. Boring sidebar: Working ${state(next.working)}, Done ${state(next.done)}, plain pinned ${state(next.pinned)}. Hidden projects: ${hiddenProjects.length}. ${reloaded} windows reloaded`);
+    log(`Home page ${state(homePage)}. Boring sidebar: Working ${state(next.working)}, Done ${state(next.done)}, plain pinned ${state(next.pinned)}. Hidden projects: ${hiddenProjects.length}. Groups for agent launches ${state(groupAgentLaunches)}. ${reloaded} windows reloaded`);
   }
 
   let homeGithub = null;
@@ -140,6 +144,23 @@ function prepareCore({ send, log, rootDirectory }) {
     });
   } catch (error) {
     log(`Repository status is off: ${error.message}`);
+  }
+
+  let agentGroups = null;
+  if (!repoStatusRuns || !t3Home) {
+    if (!groupAgentLaunches) log("Taking launched threads out of T3 Code's groups is off: T3 Code's database cannot be read safely here");
+  } else {
+    try {
+      agentGroups = require("./agent-groups").createAgentGroupsWatcher({
+        send: (...args) => send(...args),
+        log,
+        userdata: path.join(t3Home, "userdata"),
+        pages: () => [...appPages.values()],
+        isOn: () => !groupAgentLaunches,
+      });
+    } catch (error) {
+      log(`Taking launched threads out of T3 Code's groups is off: ${error.message}`);
+    }
   }
 
   let updates = null;
@@ -183,7 +204,7 @@ function prepareCore({ send, log, rootDirectory }) {
         rtlLayout = nextLayout;
         for (const sessionId of layoutSessions) void switchLayout(sessionId);
       }
-      void switchScripts(sectionsOf(settings), settings.homePage === true, settings.hiddenProjects);
+      void switchScripts(sectionsOf(settings), settings.homePage === true, settings.hiddenProjects, settings.groupAgentLaunches === true);
       const nextWidth = settings.chatWidth ?? null;
       if (nextWidth !== chatWidth) {
         chatWidth = nextWidth;
@@ -455,17 +476,17 @@ function prepareCore({ send, log, rootDirectory }) {
     return false;
   }
 
-  // Interception first, before a window loads T3 Code's script.
   async function start() {
     await watchWorkingShelf();
+    agentGroups?.start();
     await send("Target.setDiscoverTargets", { discover: true });
     const { targetInfos = [] } = await send("Target.getTargets");
     for (const targetInfo of targetInfos) if (isT3Page(targetInfo)) t3PageTargets.add(targetInfo.targetId);
     await Promise.all(targetInfos.map(attachAndInject));
   }
 
-  // Interception stays on for the next core; the launcher passes on what no core takes.
   async function stop() {
+    agentGroups?.stop();
     const sessions = [...sessionsByTarget.values()];
     for (const sessionId of sessions) forgetSession(sessionId);
     sessionsByTarget.clear();
