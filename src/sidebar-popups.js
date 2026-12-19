@@ -78,13 +78,13 @@ function patchGrowingTopTitles(source) {
 const SELECTION_URL_PATTERN = "t3code://app/assets/ReadOnlyThreadTimeline-*.js";
 const SELECTION_URL = /^t3code:\/\/app\/assets\/ReadOnlyThreadTimeline-[^/]*\.js$/;
 const SELECTION_PLACEMENT = new RegExp(
-  `\\(\\{\\.\\.\\.(${ID})\\.placement,(?=(?:release:[^,{}]*,)?size:\\{width:(${ID})\\.offsetWidth,height:\\2\\.offsetHeight\\})`,
+  `\\(\\{\\.\\.\\.(${ID})\\.placement,(?:release:[^,{}]*,)?(?=size:\\{width:(${ID})\\.offsetWidth,height:\\2\\.offsetHeight\\})`,
   "g",
 );
 
 function centeredOverFirstLine(selection, toolbarWidth) {
   const line = selection.sourceAnchor.range.getClientRects()[0] ?? selection.placement.selection;
-  return { anchorLeft: (line.left + line.right - toolbarWidth) / 2 };
+  return { anchorLeft: (line.left + line.right - toolbarWidth) / 2, release: null };
 }
 
 function patchSelectionActions(source) {
