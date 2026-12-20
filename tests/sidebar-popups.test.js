@@ -222,28 +222,51 @@ test("the actions over a selection near the thread's edge stay inside the thread
 const TOOLBAR_PLACEMENT_017 = TOOLBAR_PLACEMENT.replace(
   "function placeToolbar(Ic,l,s){",
   "function placeToolbar(Ic,l,s,a){",
-).replace("{...s.placement,size:", "{...s.placement,release:a?s.placement.release??null:null,size:");
+)
+  .replace("{...s.placement,size:", "{...s.placement,release:a?s.placement.release??null:null,size:")
+  .replace("return n.x}", "return n}");
 
-const T3_017_TOOLBAR_PLACE = ({ release, ...placement }) =>
-  release ? T3_TOOLBAR_PLACE({ ...placement, anchorLeft: release.x - 16 }) : T3_TOOLBAR_PLACE(placement);
+function T3_017_TOOLBAR_PLACE({ bounds, selection, anchorLeft, release, size, viewport }) {
+  const pointer = { x: 16, y: 14 };
+  const left = Math.max(bounds.left, 0) + 8;
+  const right = Math.min(bounds.right, viewport.width) - 8 - size.width;
+  const top = Math.max(bounds.top, 0) + 8;
+  const bottom = Math.min(bounds.bottom, viewport.height) - 8 - size.height;
+  const x = Math.max(left, Math.min(release ? release.x - pointer.x : anchorLeft, right));
+  if (release) {
+    const y = release.y - pointer.y;
+    if (release.x - pointer.x <= right && y >= top && y <= bottom) return { x, y };
+    const below = release.y + 6;
+    const above = release.y - 6 - size.height;
+    return { x, y: Math.max(top, Math.min(below <= bottom ? below : above, bottom)) };
+  }
+  const above = Math.max(selection.top, bounds.top) - 6 - size.height;
+  const below = Math.min(selection.bottom, bounds.bottom) + 6;
+  return { x, y: above >= top ? above : below <= bottom ? below : top };
+}
 
-function toolbarX017(source, { release = null, canCite = true } = {}) {
+function toolbar017(source, { canCite = true } = {}) {
+  const line = { left: 600, right: 700, top: 300, bottom: 340 };
   const selection = {
-    placement: { bounds: { left: 300, right: 980 }, selection: { left: 600, right: 700 }, anchorLeft: 376, release },
-    sourceAnchor: { range: { getClientRects: () => [{ left: 600, right: 700 }] } },
+    placement: {
+      bounds: { left: 300, right: 980, top: 100, bottom: 800 },
+      selection: line,
+      anchorLeft: 376,
+      release: { x: 640, y: 330 },
+    },
+    sourceAnchor: { range: { getClientRects: () => [line] } },
   };
   const toolbar = { current: { offsetWidth: 220, offsetHeight: 38, style: {} } };
   const place = new Function(`${source}\nreturn placeToolbar;`)();
   return place(T3_017_TOOLBAR_PLACE, toolbar, selection, canCite);
 }
 
-test("in T3 Code 0.1.17 the actions open where the pointer let go, and over the selection's first line without a pointer", () => {
+test("in T3 Code 0.1.17 the actions open above the selection, not over the text where the pointer let go", () => {
   const result = patchSelectionActions(TOOLBAR_PLACEMENT_017);
   assert.equal(result.applied, true, result.problem);
-  assert.equal(toolbarX017(TOOLBAR_PLACEMENT_017), 376);
-  assert.equal(toolbarX017(result.source), 650 - 110);
-  assert.equal(toolbarX017(result.source, { release: { x: 640, y: 200 } }), 624);
-  assert.equal(toolbarX017(result.source, { release: { x: 640, y: 200 }, canCite: false }), 650 - 110);
+  assert.deepEqual(toolbar017(TOOLBAR_PLACEMENT_017), { x: 624, y: 316 });
+  assert.deepEqual(toolbar017(result.source), { x: 650 - 110, y: 300 - 6 - 38 });
+  assert.deepEqual(toolbar017(result.source, { canCite: false }), { x: 650 - 110, y: 300 - 6 - 38 });
 });
 
 test("the placement of the selection's actions is changed only where it is found exactly once", () => {
