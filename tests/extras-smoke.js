@@ -43,7 +43,7 @@ const fixture = `<!doctype html><html><head><title>fixture</title><style>
       if (location.pathname.startsWith("/settings/labs")) {
         app.innerHTML = '<div data-settings-page-scroll><div id="content"><section id="t3-own">Linked environments</section></div></div>';
       } else {
-        app.innerHTML = '<span data-thread-panel-toggle><button id="details-toggle" data-slot="toggle" aria-pressed="' + thread().details + '">d</button></span><button id="panel-toggle">p</button>' + (thread().panel ? '<div data-right-panel-surface-content></div>' : '') + '<aside><div data-slot="sidebar-footer" style="display:flex;flex-direction:column"><div id="notice">Codex update <button id="notice-button">Update</button></div><ul class="row" data-slot="sidebar-menu"><li><button id="b1">s</button></li><li><button id="b2">p</button></li><li><button id="b3">c</button></li><li id="refresh-item" style="margin-left:auto"><button id="refresh">r</button></li></ul></div></aside>';
+        app.innerHTML = '<span data-thread-panel-toggle><button id="details-toggle" data-slot="toggle" aria-pressed="' + thread().details + '">d</button></span><button id="panel-toggle">p</button>' + (thread().panel ? '<div data-right-panel-surface-content></div>' : '') + '<aside><div data-slot="sidebar-footer" style="display:flex;flex-direction:column"><div id="notice">Codex update <button id="notice-button">Update</button></div><ul class="row" data-slot="sidebar-menu"><li data-slot="sidebar-menu-item"><button id="b1" data-slot="sidebar-menu-button">s</button></li><li data-slot="sidebar-menu-item"><button id="b2" data-slot="sidebar-menu-button">p</button></li><li id="b3-item" data-slot="sidebar-menu-item"><button id="b3" data-slot="sidebar-menu-button">c</button></li>' + (window.noUpdate ? '' : '<li id="refresh-item" data-slot="sidebar-menu-item" data-sidebar-update style="margin-left:auto"><button id="refresh">r</button></li>') + '</ul></div></aside>';
       }
     };
     const threads = {};
@@ -381,6 +381,11 @@ async function run() {
   // React redraws the footer: the chips come back.
   await evaluate(sessionId, `(go("/env/thread"), 1)`);
   await waitFor(sessionId, `(${STRIP_TEXT} || "").startsWith("100% 83%") && document.querySelectorAll("[data-t3-extras-usage]").length === 1`, "the chips after a redraw");
+
+  await evaluate(sessionId, `(window.noUpdate = true, go("/env/thread"), 1)`);
+  await waitFor(sessionId, `!!${STRIP} && ${STRIP}.previousElementSibling?.id === "b3-item" && !${STRIP}.nextElementSibling`, "the chips after the last button of a redrawn row");
+  await evaluate(sessionId, `(window.noUpdate = false, go("/env/thread"), 1)`);
+  await waitFor(sessionId, `!!${STRIP} && ${STRIP}.nextElementSibling?.id === "refresh-item"`, "the chips before the update button again");
 
   // The Labs page, reached without a reload, shows one Extras section last.
   await evaluate(sessionId, `(go("/settings/labs"), 1)`);
