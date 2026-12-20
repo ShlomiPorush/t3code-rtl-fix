@@ -1391,6 +1391,7 @@ const PAGE_CSS = `
   --t3x-icon-muted: var(--contrast-icon-muted, var(--muted-foreground));
 }
 .t3x-host[data-t3-extras-usage] { flex: 1 1 auto; min-width: 0; display: flex; list-style: none; margin: 0; padding: 0; }
+:has(> [data-slot="sidebar-menu-item"].flex-1:not([aria-hidden="true"])) > .t3x-host[data-t3-extras-usage] { display: none; }
 [data-t3-extras-usage] > button.t3x-strip {
   flex: 1 1 auto; width: 100%; min-width: 0; overflow: hidden; display: flex; justify-content: center;
   align-items: center; height: 1.75rem; padding: 0 .375rem; margin: 0 .25rem; border: 0; border-radius: .375rem;
