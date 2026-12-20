@@ -587,7 +587,6 @@ function pageMain(config) {
     if (strip && !mine.has(strip.parentElement)) strip = null;
     var over = strip || (target && popover && popover.contains(target) ? popover : null);
     if (over === pointed) return;
-    var left = pointed;
     pointed = over;
     clearTimeout(showTimer);
     if (strip) {
@@ -596,7 +595,7 @@ function pageMain(config) {
         showPop(strip);
       }, 250);
     } else if (over) clearTimeout(hideTimer);
-    else if (left) scheduleHide();
+    else scheduleHide();
   }
 
   function wireStrip(strip) {
