@@ -279,9 +279,7 @@ function pageMain(config) {
     var row = footer.querySelector('[data-slot="sidebar-menu"]');
     var links = row ? row.querySelectorAll(':scope > [data-slot="sidebar-menu-item"] > [data-slot="sidebar-menu-button"]:not([data-host-pressure])') : [];
     if (!links.length) return null;
-    var before = links[links.length - 1].parentElement.nextElementSibling;
-    while (before && before.hasAttribute(STRIP)) before = before.nextElementSibling;
-    return { row: row, before: before };
+    return { row: row, before: links[links.length - 1].parentElement };
   }
 
   // T3 Code's pace: the part of the window used, against the part that has
