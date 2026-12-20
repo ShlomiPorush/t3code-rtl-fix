@@ -276,22 +276,10 @@ function pageMain(config) {
   var hideTimer = 0;
 
   function footerRow(footer) {
-    var buttons = footer.querySelectorAll("button");
-    if (buttons.length < 2) return null;
-    // The row is the closest element that holds the last two buttons. In T3
-    // Code it is the menu list of the control buttons, whose last item, the
-    // update button, sits at the far end, so the chips go just before that
-    // item. A notice with its own button above the row, such as a provider
-    // update, is not part of it.
-    var last = buttons[buttons.length - 1];
-    var menu = last.closest('[data-slot="sidebar-menu"]');
-    var first = menu && footer.contains(menu) && menu !== last ? null : buttons[buttons.length - 2];
-    var row = menu && first === null ? menu : last.parentElement;
-    while (first && row && row !== footer && !row.contains(first)) row = row.parentElement;
-    if (!row || row === last) return null;
-    var before = last;
-    while (before.parentElement !== row) before = before.parentElement;
-    return { row: row, before: before };
+    var row = footer.querySelector('[data-slot="sidebar-menu"]');
+    var links = row ? row.querySelectorAll(':scope > [data-slot="sidebar-menu-item"] > [data-slot="sidebar-menu-button"]:not([data-host-pressure])') : [];
+    if (!links.length) return null;
+    return { row: row, before: links[links.length - 1].parentElement };
   }
 
   // T3 Code's pace: the part of the window used, against the part that has

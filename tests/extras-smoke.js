@@ -43,7 +43,7 @@ const fixture = `<!doctype html><html><head><title>fixture</title><style>
       if (location.pathname.startsWith("/settings/labs")) {
         app.innerHTML = '<div data-settings-page-scroll><div id="content"><section id="t3-own">Linked environments</section></div></div>';
       } else {
-        app.innerHTML = '<span data-thread-panel-toggle><button id="details-toggle" data-slot="toggle" aria-pressed="' + thread().details + '">d</button></span><button id="panel-toggle">p</button>' + (thread().panel ? '<div data-right-panel-surface-content></div>' : '') + '<aside><div data-slot="sidebar-footer" style="display:flex;flex-direction:column"><div id="notice">Codex update <button id="notice-button">Update</button></div><ul class="row" data-slot="sidebar-menu"><li><button id="b1">s</button></li><li><button id="b2">p</button></li><li><button id="b3">c</button></li><li id="refresh-item" style="margin-left:auto"><button id="refresh">r</button></li></ul></div></aside>';
+        app.innerHTML = '<span data-thread-panel-toggle><button id="details-toggle" data-slot="toggle" aria-pressed="' + thread().details + '">d</button></span><button id="panel-toggle">p</button>' + (thread().panel ? '<div data-right-panel-surface-content></div>' : '') + '<aside><div data-slot="sidebar-footer" style="display:flex;flex-direction:column"><div id="notice">Codex update <button id="notice-button">Update</button></div><ul class="row" data-slot="sidebar-menu"><li data-slot="sidebar-menu-item"><button id="b1" data-slot="sidebar-menu-button">s</button></li><li data-slot="sidebar-menu-item"><button id="b2" data-slot="sidebar-menu-button">p</button></li><li id="b3-item" data-slot="sidebar-menu-item"><button id="b3" data-slot="sidebar-menu-button">c</button></li><li id="refresh-item" data-slot="sidebar-menu-item" data-sidebar-update style="margin-left:auto"><button id="refresh">r</button></li></ul></div></aside>';
       }
     };
     const threads = {};
@@ -164,6 +164,7 @@ async function press(sessionId, key, code, keyCode) {
 
 const disk = () => (fs.existsSync(settingsFile) ? JSON.parse(fs.readFileSync(settingsFile, "utf8")) : {});
 const STRIP = `document.querySelector("[data-t3-extras-usage]")`;
+const AFTER_RENDER = `(window.__rendered = false, requestAnimationFrame(() => requestAnimationFrame(() => { window.__rendered = true; })), 1)`;
 const STRIP_TEXT = `(${STRIP} ? ${STRIP}.innerText.replace(/\\s+/g, " ").trim() : null)`;
 
 // Asks the frame again, after the step under test, what it can reach.
@@ -221,8 +222,6 @@ async function run() {
   const before = JSON.parse(await evaluate(sessionId, `JSON.stringify(["b1","b2","b3","refresh"].map((id) => Math.round(document.getElementById(id).getBoundingClientRect().left)))`));
   await service.attach(sessionId);
 
-  // The two busiest accounts and the count of the rest, before the refresh
-  // button, without moving T3 Code's buttons.
   await waitFor(sessionId, `(${STRIP_TEXT} || "").startsWith("100% 83%")`, "the usage chips");
   const placed = JSON.parse(await evaluate(sessionId, `JSON.stringify({
     before: ${STRIP}.nextElementSibling.id,
@@ -232,8 +231,8 @@ async function run() {
     buttons: ["b1","b2","b3","refresh"].map((id) => Math.round(document.getElementById(id).getBoundingClientRect().left)),
     label: ${STRIP}.querySelector("button").getAttribute("aria-label"),
   })`));
-  if (placed.before !== "refresh-item" || placed.top !== placed.refreshTop) throw new Error(`The chips are not before the refresh button: ${JSON.stringify(placed)}`);
-  if (placed.buttons[0] !== before[0] || placed.buttons[1] !== before[1] || placed.buttons[2] !== before[2]) {
+  if (placed.before !== "b3-item" || placed.top !== placed.refreshTop) throw new Error(`The chips are not before the last button: ${JSON.stringify(placed)}`);
+  if (placed.buttons[0] !== before[0] || placed.buttons[1] !== before[1]) {
     throw new Error(`The chips moved T3 Code's left buttons: ${JSON.stringify([before, placed.buttons])}`);
   }
   if (!placed.label.includes("Claude 1 100%") || !placed.label.includes("Codex Ai 7%")) throw new Error(`Unexpected label: ${placed.label}`);
@@ -373,14 +372,19 @@ async function run() {
   if (normal >= 4) throw new Error(`The normal sidebar already showed ${normal} chips`);
   await evaluate(sessionId, `(document.querySelector("aside").style.width = "175px", 1)`);
   await waitFor(sessionId, `${CHIPS} < ${normal}`, "fewer chips");
-  const narrow = JSON.parse(await evaluate(sessionId, `JSON.stringify(["b1","b2","b3"].map((id) => Math.round(document.getElementById(id).getBoundingClientRect().left)))`));
-  if (JSON.stringify(narrow) !== JSON.stringify(before.slice(0, 3))) throw new Error(`Narrow sidebar moved the buttons: ${narrow}`);
+  const narrow = JSON.parse(await evaluate(sessionId, `JSON.stringify(["b1","b2"].map((id) => Math.round(document.getElementById(id).getBoundingClientRect().left)))`));
+  if (JSON.stringify(narrow) !== JSON.stringify(before.slice(0, 2))) throw new Error(`Narrow sidebar moved the buttons: ${narrow}`);
   await evaluate(sessionId, `(document.querySelector("aside").style.width = "300px", 1)`);
   await waitFor(sessionId, `(${STRIP_TEXT} || "").startsWith("100% 83%")`, "the chips to come back");
 
   // React redraws the footer: the chips come back.
   await evaluate(sessionId, `(go("/env/thread"), 1)`);
   await waitFor(sessionId, `(${STRIP_TEXT} || "").startsWith("100% 83%") && document.querySelectorAll("[data-t3-extras-usage]").length === 1`, "the chips after a redraw");
+
+  await evaluate(sessionId, `(document.querySelector('[data-slot="sidebar-menu"]').insertAdjacentHTML("beforeend", '<li id="settle-notice"><button>Undo</button></li>'), ${AFTER_RENDER})`);
+  await waitFor(sessionId, `window.__rendered && !!document.getElementById("settle-notice") && ${STRIP}.nextElementSibling?.id === "b3-item"`, "the chips before the last button with a notice");
+  await evaluate(sessionId, `(document.getElementById("settle-notice").remove(), ${AFTER_RENDER})`);
+  await waitFor(sessionId, `window.__rendered && !document.getElementById("settle-notice") && ${STRIP}.nextElementSibling?.id === "b3-item"`, "the chips before the last button after the notice");
 
   // The Labs page, reached without a reload, shows one Extras section last.
   await evaluate(sessionId, `(go("/settings/labs"), 1)`);
