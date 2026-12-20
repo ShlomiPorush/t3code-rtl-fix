@@ -340,6 +340,22 @@ async function run() {
   await press(sessionId, "Escape", "Escape", 27);
   await waitFor(sessionId, `!document.querySelector("[data-t3-extras-usage-pop]") && document.activeElement === ${STRIP}.querySelector("button")`, "the list to close from its button");
 
+  // A list opened by pointing closes when the pointer leaves, even after its
+  // button moved in the page while the pointer was on it.
+  const stripCenter = JSON.parse(await evaluate(sessionId, `JSON.stringify((() => {
+    const rect = ${STRIP}.querySelector("button").getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  })())`));
+  await evaluate(sessionId, `(document.activeElement.blur(), 1)`);
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 }, sessionId);
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...stripCenter }, sessionId);
+  await waitFor(sessionId, `!!document.querySelector("[data-t3-extras-usage-pop]")`, "the list opened by pointing");
+  await evaluate(sessionId, `(${STRIP}.parentElement.insertBefore(${STRIP}, ${STRIP}.nextSibling), ${STRIP}.style.transform = "translateY(-300px)", 1)`);
+  await wait(100);
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 }, sessionId);
+  await waitFor(sessionId, `!document.querySelector("[data-t3-extras-usage-pop]")`, "the list to close when the pointer left its moved button");
+  await evaluate(sessionId, `(${STRIP}.style.transform = "", 1)`);
+
   // A popover whose button React replaced closes with it.
   await evaluate(sessionId, `${STRIP}.querySelector("button").focus(), 1`);
   await press(sessionId, "Enter", "Enter", 13);

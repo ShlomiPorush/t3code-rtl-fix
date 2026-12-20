@@ -426,10 +426,6 @@ function pageMain(config) {
       popover.appendChild(popBody);
       popFoot = buildPopFoot();
       popover.appendChild(popFoot);
-      popover.addEventListener("mouseenter", function () {
-        clearTimeout(hideTimer);
-      });
-      popover.addEventListener("mouseleave", scheduleHide);
     }
     popBody.textContent = "";
     var head = el("div", "t3x-pop-head");
@@ -585,20 +581,26 @@ function pageMain(config) {
     }, 200);
   }
 
-  function wireStrip(strip) {
-    strip.setAttribute("aria-haspopup", "dialog");
-    strip.setAttribute("aria-expanded", "false");
-    strip.addEventListener("mouseenter", function () {
+  var pointed = null;
+  function pointAt(target) {
+    var strip = target && target.closest ? target.closest("[" + STRIP + "] > .t3x-strip") : null;
+    var over = strip || (target && popover && popover.contains(target) ? popover : null);
+    if (over === pointed) return;
+    var left = pointed;
+    pointed = over;
+    clearTimeout(showTimer);
+    if (strip) {
       clearTimeout(hideTimer);
-      clearTimeout(showTimer);
       showTimer = setTimeout(function () {
         showPop(strip);
       }, 250);
-    });
-    strip.addEventListener("mouseleave", function () {
-      clearTimeout(showTimer);
-      scheduleHide();
-    });
+    } else if (over) clearTimeout(hideTimer);
+    else if (left) scheduleHide();
+  }
+
+  function wireStrip(strip) {
+    strip.setAttribute("aria-haspopup", "dialog");
+    strip.setAttribute("aria-expanded", "false");
     strip.addEventListener("focus", function () {
       if (strip.matches(":focus-visible")) showPop(strip);
     });
@@ -1349,6 +1351,12 @@ function pageMain(config) {
     }
   }, true);
   window.addEventListener("resize", schedule);
+  document.addEventListener("mouseover", function (event) {
+    pointAt(event.target);
+  }, true);
+  document.addEventListener("mouseout", function (event) {
+    if (!event.relatedTarget) pointAt(null);
+  }, true);
 
   var observer = new MutationObserver(function (records) {
     for (var i = 0; i < records.length; i++) {
