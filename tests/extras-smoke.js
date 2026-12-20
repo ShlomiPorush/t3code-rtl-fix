@@ -381,10 +381,10 @@ async function run() {
   await evaluate(sessionId, `(go("/env/thread"), 1)`);
   await waitFor(sessionId, `(${STRIP_TEXT} || "").startsWith("100% 83%") && document.querySelectorAll("[data-t3-extras-usage]").length === 1`, "the chips after a redraw");
 
-  await evaluate(sessionId, `(document.querySelector('[data-slot="sidebar-menu"]').insertAdjacentHTML("beforeend", '<li id="settle-notice"><button>Undo</button></li>'), ${AFTER_RENDER})`);
-  await waitFor(sessionId, `window.__rendered && !!document.getElementById("settle-notice") && ${STRIP}.nextElementSibling?.id === "b3-item"`, "the chips before the last button with a notice");
+  await evaluate(sessionId, `(document.querySelector('[data-slot="sidebar-menu"]').insertAdjacentHTML("beforeend", '<li id="settle-notice" data-slot="sidebar-menu-item" class="flex-1"><button>Undo</button></li>'), ${AFTER_RENDER})`);
+  await waitFor(sessionId, `window.__rendered && !!document.getElementById("settle-notice") && getComputedStyle(${STRIP}).display === "none"`, "the chips to make room for a notice");
   await evaluate(sessionId, `(document.getElementById("settle-notice").remove(), ${AFTER_RENDER})`);
-  await waitFor(sessionId, `window.__rendered && !document.getElementById("settle-notice") && ${STRIP}.nextElementSibling?.id === "b3-item"`, "the chips before the last button after the notice");
+  await waitFor(sessionId, `window.__rendered && !document.getElementById("settle-notice") && getComputedStyle(${STRIP}).display !== "none" && ${STRIP}.nextElementSibling?.id === "b3-item"`, "the chips before the last button after the notice");
 
   // The Labs page, reached without a reload, shows one Extras section last.
   await evaluate(sessionId, `(go("/settings/labs"), 1)`);
