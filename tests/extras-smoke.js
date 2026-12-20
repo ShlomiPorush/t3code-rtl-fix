@@ -164,6 +164,7 @@ async function press(sessionId, key, code, keyCode) {
 
 const disk = () => (fs.existsSync(settingsFile) ? JSON.parse(fs.readFileSync(settingsFile, "utf8")) : {});
 const STRIP = `document.querySelector("[data-t3-extras-usage]")`;
+const AFTER_RENDER = `(window.__rendered = false, requestAnimationFrame(() => requestAnimationFrame(() => { window.__rendered = true; })), 1)`;
 const STRIP_TEXT = `(${STRIP} ? ${STRIP}.innerText.replace(/\\s+/g, " ").trim() : null)`;
 
 // Asks the frame again, after the step under test, what it can reach.
@@ -380,10 +381,10 @@ async function run() {
   await evaluate(sessionId, `(go("/env/thread"), 1)`);
   await waitFor(sessionId, `(${STRIP_TEXT} || "").startsWith("100% 83%") && document.querySelectorAll("[data-t3-extras-usage]").length === 1`, "the chips after a redraw");
 
-  await evaluate(sessionId, `(document.querySelector('[data-slot="sidebar-menu"]').insertAdjacentHTML("beforeend", '<li id="settle-notice"><button>Undo</button></li>'), 1)`);
-  await waitFor(sessionId, `!!document.getElementById("settle-notice") && ${STRIP}.nextElementSibling?.id === "b3-item"`, "the chips before the last button with a notice");
-  await evaluate(sessionId, `(document.getElementById("settle-notice").remove(), 1)`);
-  await waitFor(sessionId, `!document.getElementById("settle-notice") && ${STRIP}.nextElementSibling?.id === "b3-item"`, "the chips before the last button after the notice");
+  await evaluate(sessionId, `(document.querySelector('[data-slot="sidebar-menu"]').insertAdjacentHTML("beforeend", '<li id="settle-notice"><button>Undo</button></li>'), ${AFTER_RENDER})`);
+  await waitFor(sessionId, `window.__rendered && !!document.getElementById("settle-notice") && ${STRIP}.nextElementSibling?.id === "b3-item"`, "the chips before the last button with a notice");
+  await evaluate(sessionId, `(document.getElementById("settle-notice").remove(), ${AFTER_RENDER})`);
+  await waitFor(sessionId, `window.__rendered && !document.getElementById("settle-notice") && ${STRIP}.nextElementSibling?.id === "b3-item"`, "the chips before the last button after the notice");
 
   // The Labs page, reached without a reload, shows one Extras section last.
   await evaluate(sessionId, `(go("/settings/labs"), 1)`);
