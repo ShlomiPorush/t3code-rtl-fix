@@ -383,6 +383,8 @@ async function run() {
 
   await evaluate(sessionId, `(document.querySelector('[data-slot="sidebar-menu"]').insertAdjacentHTML("beforeend", '<li id="settle-notice" data-slot="sidebar-menu-item" class="flex-1"><button>Undo</button></li>'), ${AFTER_RENDER})`);
   await waitFor(sessionId, `window.__rendered && !!document.getElementById("settle-notice") && getComputedStyle(${STRIP}).display === "none"`, "the chips to make room for a notice");
+  await evaluate(sessionId, `(document.getElementById("settle-notice").setAttribute("aria-hidden", "true"), ${AFTER_RENDER})`);
+  await waitFor(sessionId, `window.__rendered && getComputedStyle(${STRIP}).display !== "none"`, "the chips while the notice fades");
   await evaluate(sessionId, `(document.getElementById("settle-notice").remove(), ${AFTER_RENDER})`);
   await waitFor(sessionId, `window.__rendered && !document.getElementById("settle-notice") && getComputedStyle(${STRIP}).display !== "none" && ${STRIP}.nextElementSibling?.id === "b3-item"`, "the chips before the last button after the notice");
 
