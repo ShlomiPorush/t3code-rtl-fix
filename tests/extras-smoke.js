@@ -348,6 +348,9 @@ async function run() {
   await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 }, sessionId);
   await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...stripCenter }, sessionId);
   await waitFor(sessionId, `!!document.querySelector("[data-t3-extras-usage-pop]")`, "the list opened by pointing");
+  await wait(400);
+  const pointedLists = await evaluate(sessionId, `document.querySelectorAll("[data-t3-extras-usage-pop]").length`);
+  if (pointedLists !== 1) throw new Error(`Pointing opened ${pointedLists} lists`);
   await evaluate(sessionId, `(${STRIP}.parentElement.insertBefore(${STRIP}, ${STRIP}.nextSibling), ${STRIP}.style.transform = "translateY(-300px)", 1)`);
   await wait(100);
   await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 }, sessionId);

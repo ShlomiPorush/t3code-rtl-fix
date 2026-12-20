@@ -584,6 +584,7 @@ function pageMain(config) {
   var pointed = null;
   function pointAt(target) {
     var strip = target && target.closest ? target.closest("[" + STRIP + "] > .t3x-strip") : null;
+    if (strip && !mine.has(strip.parentElement)) strip = null;
     var over = strip || (target && popover && popover.contains(target) ? popover : null);
     if (over === pointed) return;
     var left = pointed;
