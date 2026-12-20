@@ -340,8 +340,6 @@ async function run() {
   await press(sessionId, "Escape", "Escape", 27);
   await waitFor(sessionId, `!document.querySelector("[data-t3-extras-usage-pop]") && document.activeElement === ${STRIP}.querySelector("button")`, "the list to close from its button");
 
-  // A list opened by pointing closes when the pointer leaves, even after its
-  // button moved in the page while the pointer was on it.
   const stripCenter = JSON.parse(await evaluate(sessionId, `JSON.stringify((() => {
     const rect = ${STRIP}.querySelector("button").getBoundingClientRect();
     return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
