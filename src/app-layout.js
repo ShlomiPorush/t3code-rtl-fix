@@ -188,16 +188,11 @@ const HIGH_CSS = `
   text-align: match-parent;
 }
 
-/* A command, skill, or model row of the composer menu reads left to right.
-   Its name and description each keep their own reading order, so a Hebrew
-   description still reads from its start, and stay on the left, next to
-   each other. The full description, shown in a tooltip outside the menu
-   while its row is highlighted, sits on the side where its text starts. */
 :root[data-t3-rtl-app="on"] [data-composer-item-id][data-t3-rtl-island] span:not(:has(*)) {
   unicode-bidi: plaintext;
   text-align: left;
 }
-:root[data-t3-rtl-app="on"]:has([data-composer-item-id][data-t3-rtl-island] [data-popup-open]) [data-slot="tooltip-popup"] {
+:root[data-t3-rtl-app="on"] [data-slot="tooltip-popup"] {
   text-align: start !important;
 }
 
