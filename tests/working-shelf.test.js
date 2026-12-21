@@ -781,6 +781,17 @@ test("with project folders, threads in a group leave their folder and their grou
   }
 });
 
+test("with project folders, each group's threads draw under their own group however recently each was sent", () => {
+  const threads = [inGroup("g1a", "g1"), inGroup("g2a", "g2"), loose("x"), inGroup("g1b", "g1"), inGroup("g2b", "g2")];
+  for (const sections of [GROUPS, { ...BOTH, groups: true }]) {
+    const sidebar = groupSidebar(sections).show(threads);
+    assert.deepEqual(sidebar.rendered.slice(3, 10), [
+      "group:active:g1", "active:g1a", "active:g1b", "group:active:g2", "active:g2a", "active:g2b", "folders",
+    ]);
+    assert.deepEqual(sidebar.keys, ["p1", "g1a", "g1b", "g2a", "g2b", "x"]);
+  }
+});
+
 test("a collapsed group hides its threads, except the open one, from the rows and the keyboard", () => {
   const threads = [inGroup("g1a", "g1"), inGroup("g1b", "g1"), loose("x")];
   const sidebar = groupSidebar(GROUPS);
@@ -870,7 +881,7 @@ test("the installed T3 Code's sidebar code is recognized and stays valid", (t) =
   assert.equal(result.applied, true, `${chunk.name}: ${result.problem}`);
   const setting = /function ([\w$]+)\(e\)\{return e\.sidebarWorkingShelfEnabled\}/.exec(result.source)[1].replace(/\$/g, "\\$");
   assert.match(result.source, new RegExp(`folderGroups:[\\w$]+(?:,[\\w$]+:[\\w$]+)*\\}=e,(?:[\\w$]+=[^,;{}()]*,)*?[\\w$]+=[\\w$]+\\(${setting}\\),`));
-  assert.equal((result.source.match(/t3RtlFixHasFolders\$/g) || []).length, groups ? 8 : 7, "the flag is set once and read at each added place");
+  assert.equal((result.source.match(/t3RtlFixHasFolders\$/g) || []).length, groups ? 9 : 7, "the flag is set once and read at each added place");
   assert.equal(
     (result.source.match(/`shelf:pinned`\]\.includes\([\w$]+\.navigationParent\)/g) || []).length,
     4,

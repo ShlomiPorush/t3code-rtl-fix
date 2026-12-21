@@ -77,6 +77,10 @@ const REORDER =
   '((a,d)=>{const w=a.filter(e=>e.kind==="marker"?e.marker==="working-header":e.section==="working");' +
   'return w.length+d.length===0?a:[...w,...d,...a.filter(e=>!w.includes(e)&&!(e.kind==="thread"&&d.some(o=>o.key===e.key)))]})';
 
+const GROUPS_TOGETHER =
+  '(l=>{const g=new Map;for(const e of l)e.group&&(g.get(e.group.id)??g.set(e.group.id,[]).get(e.group.id)).push(e);' +
+  "return g.size===0?l:[...[...g.values()].flat(),...l.filter(e=>!e.group)]})";
+
 // The patch's own name for "the sidebar shows project folders".
 const FOLDERS_FLAG = "t3RtlFixHasFolders$";
 
@@ -366,9 +370,11 @@ function activeGroupSites(source, { folders, hasFolders }) {
   const [, , rowsOfActive, marker, pushes, list] = place.match;
   const pushesAt = place.match.index + place.match[0].length - pushes.length;
   const inputAt = input.match.index + 1 + input.match[1].length + 1;
+  const rowsInputAt = place.match.index + place.match[0].indexOf(`(${active},\`active\`)`) + 1;
   return {
     edits: [
       { start: inputAt, end: input.match.index + input.match[0].length - 1, text: active },
+      { start: rowsInputAt, end: rowsInputAt + active.length, text: `(${hasFolders}?${GROUPS_TOGETHER}(${active}):${active})` },
       {
         start: pushesAt,
         end: pushesAt + pushes.length,
@@ -637,7 +643,7 @@ function patchSidebarChunk(source, sections) {
     },
     { start: parentAt, end: parentAt, text: `${hasFolders}&&(${isPlain})||` },
   ];
-  const folderThreads = sections.groups ? `[...${call.match[2]}.filter(e=>e.group),...${keys.match[3]}]` : keys.match[3];
+  const folderThreads = sections.groups ? `[...${GROUPS_TOGETHER}(${call.match[2]}).filter(e=>e.group),...${keys.match[3]}]` : keys.match[3];
   const hidden = [...(sections.done ? [`!${DONE}.threads.includes(e)`] : []), ...(sections.groups ? ["!e.group"] : [])];
   const callArguments = call && `(${call.match[1]},${call.match[2]}`;
   const callActiveEnd = call && call.match.index + call.match[0].indexOf(`${callArguments},`) + callArguments.length;
