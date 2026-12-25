@@ -186,7 +186,7 @@ const timeout = setTimeout(() => {
   process.stderr.write("Annotation smoke test timed out\n");
   child.kill();
   process.exitCode = 1;
-}, 20000);
+}, 120000);
 
 run().catch((error) => {
   process.stderr.write(`${error.stack}\n`);

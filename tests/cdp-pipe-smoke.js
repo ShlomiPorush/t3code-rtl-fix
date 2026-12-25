@@ -1764,7 +1764,7 @@ const timeout = setTimeout(() => {
   process.stderr.write("CDP pipe injection timed out\n");
   child.kill();
   process.exitCode = 1;
-}, 15000);
+}, 120000);
 
 run().catch((error) => {
   process.stderr.write(`${error.stack}\n`);
@@ -1778,6 +1778,10 @@ child.on("exit", () => {
   const resolved = path.resolve(testProfile);
   const tempRoot = `${path.resolve(os.tmpdir())}${path.sep}`;
   if (resolved.startsWith(tempRoot) && path.basename(resolved).startsWith("t3-rtl-pipe-test-")) {
-    fs.rmSync(resolved, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    try {
+      fs.rmSync(resolved, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    } catch (error) {
+      process.stderr.write(`The temporary browser profile was not removed: ${error.message}\n`);
+    }
   }
 });

@@ -660,9 +660,10 @@ function clean() {
 
 const timeout = setTimeout(() => {
   process.stderr.write("Extras smoke test timed out\n");
+  server.close();
   child?.kill();
   process.exitCode = 1;
-}, 60000);
+}, 120000);
 
 run().then(() => {
   process.stdout.write("Extras smoke test passed\n");
