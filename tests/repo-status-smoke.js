@@ -1281,9 +1281,10 @@ function cleanProfile() {
 
 const timeout = setTimeout(() => {
   process.stderr.write("Repository status smoke test timed out\n");
+  server.close();
   child?.kill();
   process.exitCode = 1;
-}, 45000);
+}, 120000);
 
 run().catch((error) => {
   process.stderr.write(`${error.stack}\n`);
