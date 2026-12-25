@@ -121,6 +121,7 @@ const pending = new Map();
 let nextId = 1;
 const traced = [];
 let traceComplete = null;
+let pageLoaded = null;
 let incoming = Buffer.alloc(0);
 
 function send(method, params = {}, sessionId) {
@@ -170,6 +171,7 @@ async function run(port) {
       const message = JSON.parse(raw);
       if (message.method === "Tracing.dataCollected") traced.push(...message.params.value);
       if (message.method === "Tracing.tracingComplete") traceComplete();
+      if (message.method === "Page.loadEventFired") pageLoaded?.();
       const request = message.id ? pending.get(message.id) : null;
       if (!request) continue;
       pending.delete(message.id);
@@ -188,10 +190,24 @@ async function run(port) {
     return result.result.value;
   };
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const waitFor = async (expression, description) => {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      if (await evaluate(expression)) return;
+      await wait(100);
+    }
+    throw new Error(`Timed out waiting for ${description}`);
+  };
+  const load = async (method, params) => {
+    const loaded = new Promise((resolve) => (pageLoaded = resolve));
+    await send(method, params, sessionId);
+    await loaded;
+  };
+  const copiesAre = (count) => `document.querySelectorAll("[data-t3-rtl-mirror]").length === ${count} &&
+    Array.from(document.styleSheets).filter((sheet) => sheet.disabled).length === ${count}`;
 
   // Off first, to record T3 Code's own layout.
   await send("Page.addScriptToEvaluateOnNewDocument", { source: buildLayoutSource({ enabled: false }) }, sessionId);
-  await send("Page.navigate", { url: `http://127.0.0.1:${port}/` }, sessionId);
+  await load("Page.navigate", { url: `http://127.0.0.1:${port}/` });
   await wait(1200);
   // A sheet whose rules come from script, not from its text.
   await evaluate(`document.getElementById("scripted").sheet.insertRule(".scripted-pl { padding-left: 6px; }")`);
@@ -300,6 +316,7 @@ async function run(port) {
   // On, in place.
   await evaluate("globalThis.__t3RtlLayout.set(true)");
   await wait(600);
+  await waitFor(copiesAre(2), "the stylesheets to be mirrored");
   const on = await evaluate(measure);
   check(on.dir === "rtl", `The root is not right to left: ${on.dir}`);
   check(on.mlRight === "16px" && on.mlLeft === "0px", `margin-left was not mirrored: ${JSON.stringify(on)}`);
@@ -390,6 +407,7 @@ async function run(port) {
   // A style whose text changes is mirrored again.
   await evaluate(`document.getElementById("inline-style").textContent = ".inline-pr { padding-right: 11px; }"`);
   await wait(300);
+  await waitFor(`getComputedStyle(document.getElementById("inline")).paddingLeft === "11px"`, "the changed style to be mirrored");
   const changed = await evaluate(measure);
   check(changed.inlineLeft === "11px" && changed.inlineRight === "0px", `A changed style was not mirrored again: ${JSON.stringify(changed)}`);
   check(changed.copies === 2 && changed.disabled === 2, `A changed style left a stale copy: ${JSON.stringify(changed)}`);
@@ -458,6 +476,7 @@ async function run(port) {
   // so turning the layout off still gives everything back.
   await evaluate(buildLayoutSource({ enabled: true }));
   await wait(400);
+  await waitFor(copiesAre(2), "the second injection to mirror the stylesheets");
   const again = await evaluate(measure);
   check(again.dir === "rtl" && again.copies === 2 && again.disabled === 2, `A second injection did not take over: ${JSON.stringify(again)}`);
   check(again.findBarPresented === 300, `A second injection lost the find bar's mirrored place: ${again.findBarPresented}`);
@@ -479,8 +498,9 @@ async function run(port) {
 
   // A new document starts in the saved layout.
   await send("Page.addScriptToEvaluateOnNewDocument", { source: buildLayoutSource({ enabled: true }) }, sessionId);
-  await send("Page.reload", {}, sessionId);
+  await load("Page.reload", {});
   await wait(1200);
+  await waitFor(copiesAre(2), "the new document to be mirrored");
   const reloaded = await evaluate(measure);
   check(reloaded.dir === "rtl" && reloaded.mlRight === "16px" && reloaded.copies === 2, `A new document did not start mirrored: ${JSON.stringify(reloaded)}`);
   const loading = await evaluate(`document.documentElement.hasAttribute("data-t3-rtl-loading")`);
@@ -489,8 +509,9 @@ async function run(port) {
   // Two runs before the document has a root leave one layout, which still
   // gives everything back when it is turned off.
   await send("Page.addScriptToEvaluateOnNewDocument", { source: buildLayoutSource({ enabled: true }) }, sessionId);
-  await send("Page.reload", {}, sessionId);
+  await load("Page.reload", {});
   await wait(1200);
+  await waitFor(copiesAre(2), "the new document to be mirrored");
   await evaluate("globalThis.__t3RtlLayout.set(false)");
   await wait(300);
   const twice = await evaluate(measure);
@@ -500,8 +521,10 @@ async function run(port) {
   // A link that stops being a stylesheet loses its copy.
   await evaluate("globalThis.__t3RtlLayout.set(true)");
   await wait(600);
+  await waitFor(copiesAre(2), "the stylesheets to be mirrored again");
   await evaluate(`document.querySelector('link[href="/main.css"]').rel = "preload"`);
   await wait(300);
+  await waitFor(copiesAre(1), "the copy of the link to be removed");
   const relinked = await evaluate(`document.querySelectorAll("[data-t3-rtl-mirror]").length`);
   check(relinked === 1, `A link that stopped being a stylesheet kept its copy: ${relinked} copies`);
 
