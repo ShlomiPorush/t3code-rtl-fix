@@ -86,6 +86,49 @@ test("a route that is not recognized is passed on byte for byte", () => {
   assert.equal(patchHomeRoute("export{a as component};").applied, false);
 });
 
+const ROUTE_0_1_18 = [
+  [
+    "s;s=()=>a.state.location.pathname===`/`;let c=(0,H.useEffectEvent)(s),l=(0,H.useRef)(null),p;p=I(t.filter(ae),n,`updated_at`)[0]??null;let h=p,",
+    "q=ke(),s;s=le(a);let c=(0,H.useEffectEvent)(s),l=(0,H.useRef)(null),d=0,f=()=>{},p;p=I({projects:t,threads:n,connectedEnvironmentIds:q,primary:null});let h=p,",
+  ],
+  [
+    "x=()=>{if(h===null||!c())return;let e=o(h.environmentId,h.id);v(e)!==null&&(i(e,{replace:!0}).then(e=>{e}).catch(()=>{}))};",
+    "x=ce(h,l,d,c,i,f);",
+  ],
+  [
+    "function ae(e){return e.archivedAt==null}",
+    "function ce(e,t,n,r,m,a){return()=>{if(e===null||t.current===n||!r())return;let s=o(e.environmentId,e.id);v(s)!==null&&(t.current=n,m(O(s),{replace:!0}).then(e=>{e}).catch(()=>{a()}))}}" +
+      "function le(e){return()=>e.state.location.pathname===`/`}",
+  ],
+  ['import{s as L}from"./useHandleNewThread-L.js";', 'import{o as O,s as L}from"./useHandleNewThread-L.js";'],
+].reduce((source, [from, to]) => {
+  assert.equal(source.split(from).length, 2, `the route has ${from} once`);
+  return source.replace(from, () => to);
+}, ROUTE);
+
+test("T3 Code 0.1.18's route, which forwards through helpers and starts the draft on a computer that is ready, shows Home", () => {
+  const { applied, source, problem } = patchHomeRoute(ROUTE_0_1_18);
+  assert.equal(applied, true, problem);
+  assert.ok(source.includes("(i=(0,W.jsx)(t3RtlHome$,{native:te}),e[1]=i)"));
+  assert.ok(
+    source.includes(
+      "({React:H,useProjects:y,useThreads:g,useBootstrapped:_,useNewThread:L,useRouter:m,useEnvironments:S," +
+        "projectReference:o,readyMachine:O,Frame:E,focusProps:w,Header:B,electron:c,",
+    ),
+  );
+  for (const [site, change] of [
+    ["s=le(a);", "s=le();"],
+    ["x=ce(h,l,d,c,i,f);", "x=ce(h,l,d,c);"],
+    ["x=ce(h,l,d,c,i,f);", "x=ce(h,l,d,c,i,f),z=ce(h,l,d,c,f,i);"],
+    ["let s=o(e.environmentId,e.id);", "let s=o(e.environmentId,t.id);"],
+    ["{projects:t,threads:n,connectedEnvironmentIds:q,primary:null}", "{projects:t,threads:n}"],
+  ]) {
+    assert.equal(ROUTE_0_1_18.split(site).length, 2, site);
+    const variant = ROUTE_0_1_18.replace(site, () => change);
+    assert.deepEqual({ ...patchHomeRoute(variant), problem: "" }, { applied: false, source: variant, problem: "" }, change);
+  }
+});
+
 const paused = (url, overrides = {}) => ({ requestId: "r1", request: { url }, responseStatusCode: 200, responseHeaders: [], ...overrides });
 const ROUTE_ADDRESS = "t3code://app/assets/_chat.index-B3kyQwF1.js";
 
@@ -697,7 +740,7 @@ test("a list of many repositories fits, and other messages keep their small limi
   assert.equal(asked.length, 1);
 });
 
-function renderHome({ projects = [], threads = [], bootstrapped = true, connected = ["local"], search = {}, github = null, workflows = null, fail = false, opened = [], refs = [], main = {}, others = [], hiddenProjects = [] } = {}) {
+function renderHome({ projects = [], threads = [], bootstrapped = true, connected = ["local"], search = {}, github = null, workflows = null, fail = false, opened = [], refs = [], main = {}, others = [], hiddenProjects = [], readyMachine } = {}) {
   const calls = [];
   let nextRef = 0;
   const listeners = {};
@@ -731,6 +774,7 @@ function renderHome({ projects = [], threads = [], bootstrapped = true, connecte
     useRouter: () => ({ state: { location: { search } }, navigate: (to) => calls.push(["go", to]) }),
     useEnvironments: () => ({ environments: connected.map((environmentId) => ({ environmentId, connection: { phase: "connected" } })) }),
     projectReference: (environmentId, projectId) => ({ environmentId, projectId }),
+    readyMachine,
     Frame: ({ children }) => children, focusProps: () => ({}), Header: ({ children }) => children, electron: true, modules: [main, ...others], frameClass: "", css: "",
     hiddenProjects,
   });
@@ -1025,7 +1069,7 @@ test("a right click on a thread is handed to T3 Code's thread menu, and a pull r
   const asked = [];
   const main = {
     useThreadActionsMenu(options) {
-      "openMenu: readMenu: contextMenu.show(";
+      "openMenu: readMenu:";
       asked.push(options);
       return { openMenu() {} };
     },
@@ -1086,6 +1130,33 @@ test("the version is a tag at the end of the line of counts, with the commits si
   assert.doesNotMatch(card({ release: null }), /v1/);
   assert.match(card({ failedField: true }), /Read in part/);
   assert.match(card({ mainFails: true }), /The default branch fails its checks/);
+});
+
+test("a project's name opens T3 Code's project menu when each of its parts is in one of the route's scripts", () => {
+  const groups = { useSidebarProjectGroups() { "sidebarProjectGroupingMode sidebarProjectSortOrder"; return []; } };
+  const main = {
+    ...groups,
+    readLocalApi() { "Local API not found"; },
+    useProjectPin() { "canPinProjectGroup: setProjectGroupPinned:"; return {}; },
+  };
+  const copying = () => ({ useCopyToClipboard() { "copyToClipboard: isCopied:"; return {}; } });
+  const named = (others) =>
+    renderHome({ projects: [project("app", "o/app"), project("idle")], threads: [thread()], main, others }).buttons.filter((button) => /\bt3h-(name|tile)\b/.test(button.props.className));
+  for (const others of [[copying()], [copying(), copying()]]) {
+    const buttons = named(others);
+    assert.equal(buttons.length, 2);
+    for (const button of buttons) assert.equal(typeof button.props.onContextMenu, "function");
+  }
+  for (const button of named([])) assert.equal(button.props.onContextMenu, undefined);
+});
+
+test("a new thread starts on the computer that T3 Code 0.1.18 picks for the project", () => {
+  const page = renderHome({
+    projects: [project("app", "o/app")], threads: [thread()],
+    readyMachine: (reference) => ({ ...reference, environmentId: "ready" }),
+  });
+  page.buttons.find((button) => /^New thread in/.test(button.label)).click();
+  assert.deepEqual(page.calls.at(-1), ["new", { environmentId: "ready", projectId: "app" }]);
 });
 
 test("projects of one repository are one card, whose new thread starts in the project used last", () => {

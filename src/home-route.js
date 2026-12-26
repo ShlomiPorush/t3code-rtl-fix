@@ -42,17 +42,39 @@ function functionAt(source, index) {
   return source.slice(start, index + next + 1);
 }
 
+function nameInForward(source, forward, place, name, label) {
+  const holder = functionAt(source, place.index);
+  if (holder === forward) return name;
+  const [, helper, parameters] = /^function ([\w$]+)\(([^()]*)\)\{/.exec(holder) || [];
+  if (!helper) throw new Error(`${label}: not in a helper`);
+  const call = single(forward, new RegExp(`=${escapeId(helper)}\\(([^()]*)\\)`), `${label} helper call`);
+  const passed = call[1].split(",")[parameters.split(",").indexOf(name)];
+  if (!passed) throw new Error(`${label}: not passed to its helper`);
+  return passed;
+}
+
 function names(source) {
-  const path = single(source, new RegExp(`(${ID})\\.state\\.location\\.pathname===\`/\``), "start path");
-  const forward = functionAt(source, path.index);
+  const react = single(source, new RegExp(`\\(0,(${ID})\\.useEffectEvent\\)`), "react");
+  const forward = functionAt(source, react.index);
   const component = /^function ([\w$]+)\(\)\{/.exec(forward)?.[1];
   if (!component) throw new Error("forward: not a component");
   const hook = (variable, label) => single(forward, new RegExp(`[,; ]${escapeId(variable)}=(${ID})\\(\\)`), label)[1];
-  const sorted = single(forward, new RegExp(`=${ID}\\((${ID})\\.filter\\(${ID}\\),(${ID}),\`updated_at\`\\)`), "projects");
-  const opened = single(forward, new RegExp(`(${ID})\\((${ID}),\\{replace:!0\\}\\)\\.then\\(`), "new thread");
-  const reference = single(forward, new RegExp(`let ${escapeId(opened[2])}=(${ID})\\((${ID})\\.environmentId,\\2\\.id\\)`), "project reference");
+  const path = single(source, new RegExp(`(${ID})\\.state\\.location\\.pathname===\`/\``), "start path");
+  const router = nameInForward(source, forward, path, path[1], "start path");
+  const sorted = single(
+    forward,
+    new RegExp(`=${ID}\\((?:(${ID})\\.filter\\(${ID}\\),(${ID}),\`updated_at\`|\\{projects:(${ID}),threads:(${ID}),connectedEnvironmentIds:${ID},primary:${ID}\\})\\)`),
+    "projects",
+  );
+  const opened = single(source, new RegExp(`(${ID})\\((?:(${ID})\\((${ID})\\)|(${ID})),\\{replace:!0\\}\\)\\.then\\(`), "new thread");
+  const newThread = nameInForward(source, forward, opened, opened[1], "new thread");
+  const readyMachine = opened[2];
+  const reference = single(
+    functionAt(source, opened.index),
+    new RegExp(`let ${escapeId(opened[3] || opened[4])}=(${ID})\\((${ID})\\.environmentId,\\2\\.id\\)`),
+    "project reference",
+  );
   const empty = single(forward, new RegExp(`=(${ID})\\?\\(0,(${ID})\\.jsx\\)\\(${ID},\\{\\}\\):null`), "no projects");
-  const react = single(forward, new RegExp(`\\(0,(${ID})\\.useEffectEvent\\)`), "react")[1];
 
   const framed = single(
     source,
@@ -72,14 +94,15 @@ function names(source) {
     scripts: [...new Set([...source.matchAll(/from"\.\/([\w$.-]+\.js)"/g)].map((match) => match[1]))],
     frameClass: framed[2],
     module: {
-      React: react,
-      useProjects: hook(sorted[1], "projects hook"),
-      useThreads: hook(sorted[2], "threads hook"),
+      React: react[1],
+      useProjects: hook(sorted[1] || sorted[3], "projects hook"),
+      useThreads: hook(sorted[2] || sorted[4], "threads hook"),
       useBootstrapped: hook(empty[1], "bootstrap hook"),
-      useNewThread: hook(opened[1], "new thread hook"),
-      useRouter: hook(path[1], "router hook"),
+      useNewThread: hook(newThread, "new thread hook"),
+      useRouter: hook(router, "router hook"),
       useEnvironments: single(routeComponent, new RegExp(`\\{environments:${ID},isReady:${ID}\\}=(${ID})\\(\\)`), "environments hook")[1],
       projectReference: reference[1],
+      ...(readyMachine ? { readyMachine } : {}),
       Frame: framed[1],
       focusProps: single(failure, new RegExp(`=(${ID})\\(\`home\`,1,`), "page focus")[1],
       Header: header[2],

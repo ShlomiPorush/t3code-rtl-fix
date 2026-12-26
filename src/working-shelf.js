@@ -354,9 +354,9 @@ function activeGroupSites(source, { folders, hasFolders }) {
   const place = single(
     source,
     new RegExp(
-      `\\((${ID})=${ID}\\(${escapeId(active)},\`active\`\\),[^;]*?;let (${ID})=\\1,(${ID});` +
-        `if\\(${ID}\\[\\d+\\]===Symbol\\.for\\(\`react\\.memo_cache_sentinel\`\\)\\?\\(\\3=\\{kind:\`marker\`,marker:\`active-placeholder\`\\},${ID}\\[\\d+\\]=\\3\\):\\3=${ID}\\[\\d+\\],` +
-        `((${ID})\\.push\\(\\3\\),\\5\\.push\\(\\.\\.\\.\\2\\))`,
+      `(?:\\((${ID})=${ID}\\(${escapeId(active)},\`active\`\\),[^;]*?;let (${ID})=\\1|let (${ID})=${ID}\\(${escapeId(active)},\`active\`\\)),(${ID});` +
+        `if\\(${ID}\\[\\d+\\]===Symbol\\.for\\(\`react\\.memo_cache_sentinel\`\\)\\?\\(\\4=\\{kind:\`marker\`,marker:\`active-placeholder\`\\},${ID}\\[\\d+\\]=\\4\\):\\4=${ID}\\[\\d+\\],` +
+        `((${ID})\\.push\\(\\4\\),\\6\\.push\\(\\.\\.\\.(${ID})\\))`,
     ),
     "groups place",
   );
@@ -367,7 +367,8 @@ function activeGroupSites(source, { folders, hasFolders }) {
   if (!inOrder || hasFunction(source, input.match.index, place.match.index)) {
     return { problem: "groups: not in one component" };
   }
-  const [, , rowsOfActive, marker, pushes, list] = place.match;
+  const [, , rowsBefore0118, rowsSince0118, marker, pushes, list, rowsOfActive] = place.match;
+  if (rowsOfActive !== (rowsBefore0118 || rowsSince0118)) return { problem: "groups place: not the active rows" };
   const pushesAt = place.match.index + place.match[0].length - pushes.length;
   const inputAt = input.match.index + 1 + input.match[1].length + 1;
   const rowsInputAt = place.match.index + place.match[0].indexOf(`(${active},\`active\`)`) + 1;
@@ -533,8 +534,8 @@ function patchSidebarChunk(source, sections) {
   const icon = single(
     source,
     new RegExp(
-      `(${ID})\\[(\\d+)\\]!==${A}\\|\\|(?:\\1\\[\\d+\\]!==${ID}\\|\\|)*\\1\\[\\d+\\]!==(${ID})\\.isActive\\|\\|\\1\\[\\d+\\]!==\\3\\.project\\|\\|\\1\\[\\d+\\]!==(${ID})\\?` +
-        `\\(${ID}=${A}\\?null:\\(0,${ID}\\.jsx\\)\\(\`span\`,\\{className:${ID}\\(\`flex shrink-0 items-center transition-opacity\`,` +
+      `(${ID})\\[(\\d+)\\]!==${A}\\|\\|(?:\\1\\[\\d+\\]!==${ID}\\|\\|)*\\1\\[\\d+\\]!==(${ID})\\.isActive\\|\\|\\1\\[\\d+\\]!==\\3\\.project\\|\\|(?:\\1\\[\\d+\\]!==${ID}\\|\\|)?\\1\\[\\d+\\]!==(${ID})\\?` +
+        `\\(${ID}=${A}(\\|\\|!${ID}\\(\`projectIcon\`\\))?\\?null:\\(0,${ID}\\.jsx\\)\\(\`span\`,\\{className:${ID}\\(\`flex shrink-0 items-center transition-opacity\`,` +
         `\\(!\\3\\.isActive\\|\\|\\4===\`unsettle\`\\)&&(?:\`[^\`]*\`|${ID})\\),` +
         `children:\\3\\.project\\?\\(0,${ID}\\.jsx\\)\\(${ID},\\{project:\\3\\.project,(?:${ID}:${ID},)*className:\`size-4\`\\}\\):null\\}\\),\\1\\[\\2\\]=${A},`,
     ),
@@ -542,6 +543,7 @@ function patchSidebarChunk(source, sections) {
   );
   if (icon.problem) return unchanged(icon.problem);
   const props = icon.match[3];
+  const iconTurnedOff = icon.match[5] || "";
   const indent = single(
     source,
     new RegExp(
@@ -589,7 +591,7 @@ function patchSidebarChunk(source, sections) {
   const a = folderFlag;
   const iconParts = [
     [`${cache}[${slot}]!==${a}||`, `${cache}[${slot}]!==""+${a}+${inSection}||`],
-    [`=${a}?null:`, `=${a}&&!${inSection}?null:`],
+    [`=${a}${iconTurnedOff}?null:`, `=${a}&&!${inSection}${iconTurnedOff}?null:`],
     [`(!${props}.isActive||`, `(!${props}.isActive&&!${a}||`],
     [`${cache}[${slot}]=${a},`, `${cache}[${slot}]=""+${a}+${inSection},`],
   ];

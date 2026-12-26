@@ -5,6 +5,7 @@ const path = require("node:path");
 const ID = "[\\w$]+";
 const PROJECT_ID = /^[A-Za-z0-9:_-]{1,128}$/;
 const HIDE = "t3RtlFixHideProjects$";
+const SCOPE = "t3RtlFixScope$";
 
 const PROJECTS = `
   SELECT project_id AS id, title, workspace_root AS root FROM projection_projects
@@ -110,6 +111,33 @@ function patchHiddenProjectGroups(source, hidden) {
   };
 }
 
+function scopeEdits(source, { scope, hiddenScope, from, to }) {
+  const name = escapeId(scope);
+  const before0118 = single(source, new RegExp(`,${name}=(${ID}\\?null:${ID}),`), "sidebar scope", from, to);
+  if (!before0118.problem) {
+    const [, value] = before0118.match;
+    const start = before0118.match.index + `,${scope}=`.length;
+    return { edits: [{ start, end: start + value.length, text: hiddenScope(value) }] };
+  }
+  const destructured = single(
+    source,
+    new RegExp(`,\\{projectScopeKeys:${ID},projectGroups:${ID},scopedProjectKeys:(${name})\\}=(${ID})===null\\?${ID}:${ID}\\(\\2\\)(?=,)`),
+    "sidebar scope",
+    from,
+    to,
+  );
+  if (destructured.problem) return destructured;
+  const { match } = destructured;
+  const taken = match.index + match[0].indexOf(`${scope}}=`);
+  const end = match.index + match[0].length;
+  return {
+    edits: [
+      { start: taken, end: taken + scope.length, text: SCOPE },
+      { start: end, end, text: `,${scope}=${hiddenScope(SCOPE)}` },
+    ],
+  };
+}
+
 function patchHiddenProjects(source, hidden) {
   const unchanged = (problem) => ({ source, applied: false, problem });
   const refusal = refused(source, hidden);
@@ -155,24 +183,14 @@ function patchHiddenProjects(source, hidden) {
   if (rows.problem) return unchanged(rows.problem);
   if (rows.match.index < taken.match.index) return unchanged("sidebar rows: before the sidebar's projects");
   const scope = rows.match[1];
-  const declared = single(
-    source,
-    new RegExp(`,${escapeId(scope)}=(${ID}\\?null:${ID}),`),
-    "sidebar scope",
-    taken.match.index,
-    rows.match.index,
-  );
-  if (declared.problem) return unchanged(declared.problem);
-  const scopeAt = declared.match.index + `,${scope}=`.length;
+  const hiddenScope = (value) => `${HIDE}(\`scope\`,${value},${taken.match[1]})`;
+  const scoped = scopeEdits(source, { scope, hiddenScope, from: taken.match.index, to: rows.match.index });
+  if (scoped.problem) return unchanged(scoped.problem);
 
   const edits = [
     { start: hideAt, end: hideAt, text: hideFunction(hidden) },
     ...(projects ? [projects.edit] : []),
-    {
-      start: scopeAt,
-      end: scopeAt + declared.match[1].length,
-      text: `${HIDE}(\`scope\`,${declared.match[1]},${taken.match[1]})`,
-    },
+    ...scoped.edits,
   ];
   return { source: applyEdits(source, edits), applied: true };
 }

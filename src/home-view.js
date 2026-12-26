@@ -9,7 +9,7 @@
 
 function homeView({
   React, useProjects, useThreads, useBootstrapped, useNewThread, useRouter, useEnvironments,
-  projectReference, Frame, focusProps, Header, electron, modules, frameClass, css, rowIcons, hiddenProjects = [],
+  projectReference, readyMachine = (reference) => reference, Frame, focusProps, Header, electron, modules, frameClass, css, rowIcons, hiddenProjects = [],
 }) {
   const h = React.createElement;
   const OLD_MS = 14 * 24 * 60 * 60 * 1000;
@@ -37,10 +37,13 @@ function homeView({
         only("(e.project,e.className)", "e.defer") ||
         only("(e.project.projectIcon,e.className)", "e.defer"),
       useOpenPull: only("instanceof HTMLAnchorElement", "stopPropagation", "threadRef:") || (() => null),
-      useThreadMenu: only("openMenu:", "readMenu:", "contextMenu.show("),
+      useThreadMenu: only("openMenu:", "readMenu:"),
       useProjectGroups: only("sidebarProjectGroupingMode", "sidebarProjectSortOrder"),
       menuKey: only("`ContextMenu`", "`F10`", "dispatchEvent"),
       inputMode: only("`keyboard`:`mouse`"),
+      localApi: only("Local API not found"),
+      useProjectPin: only("canPinProjectGroup:", "setProjectGroupPinned:"),
+      useCopy: only("copyToClipboard:", "isCopied:"),
     };
     return parts;
   }
@@ -781,10 +784,8 @@ function homeView({
   const NONE = {};
   const nothing = () => {};
 
-  async function finderOf(wanted) {
-    const urls = [...new Set([...document.querySelectorAll('link[rel="modulepreload"]')].map((link) => link.href).filter((href) => wanted.test(href)))];
-    const modules = await Promise.all(urls.map((url) => import(url).catch(() => null)));
-    const values = [...new Set(modules.filter(Boolean).flatMap((module) => Object.values(module)))];
+  function finderIn(searched) {
+    const values = [...new Set(searched.flatMap((module) => Object.values(module)))];
     const one = (test) => {
       const found = values.filter((value) => {
         try {
@@ -800,9 +801,12 @@ function homeView({
   }
 
   let panelLoad = null;
-  function loadPanelParts() {
+  function loadPanelParts(router) {
     panelLoad ||= (async () => {
-      const { one, component } = await finderOf(/\/(PanelLayoutControls|IssueDetailPanel|rightPanelStore)-[\w-]+\.js$/);
+      await router.loadRouteChunk(router.routesByPath["/issues"]);
+      const wanted = /\/(RightPanelTabs|IssueDetailPanel)-[\w-]+\.js$/;
+      const urls = [...new Set([...document.querySelectorAll('link[rel="modulepreload"]')].map((link) => link.href).filter((href) => wanted.test(href)))];
+      const { one, component } = finderIn([...modules, ...(await Promise.all(urls.map((url) => import(url))))]);
       const parts = {
         Shell: component("data-right-panel-tabbar"),
         PullView: component("pullRequest.copyNumber"),
@@ -819,25 +823,11 @@ function homeView({
     return panelLoad;
   }
 
-  let projectMenuLoad = null;
-  function loadProjectMenuParts() {
-    projectMenuLoad ||= (async () => {
-      const { component } = await finderOf(/\/(toast|worktreeLayoutApproval)-[\w-]+\.js$/);
-      const parts = {
-        localApi: component("Local API not found"),
-        useProjectPin: component("canPinProjectGroup:", "setProjectGroupPinned:"),
-        useCopy: component("copyToClipboard:", "isCopied:"),
-      };
-      return Object.values(parts).every(Boolean) ? parts : null;
-    })().catch(() => null);
-    return projectMenuLoad;
-  }
-
-  function useLoaded(load) {
+  function usePanelParts(router) {
     const [parts, setParts] = React.useState(null);
     React.useEffect(() => {
       let live = true;
-      load().then((found) => live && setParts(found));
+      loadPanelParts(router).then((found) => live && setParts(found));
       return () => {
         live = false;
       };
@@ -870,10 +860,11 @@ function homeView({
     return null;
   }
 
-  function ProjectMenu({ parts, useProjectGroups, menu, actions }) {
+  function ProjectMenu({ menu, actions }) {
+    const { useProjectGroups, useProjectPin, useCopy, localApi } = mainParts();
     const groups = useProjectGroups(NO_LABELS);
-    const { canPinProjectGroup, setProjectGroupPinned } = parts.useProjectPin();
-    const { copyToClipboard } = parts.useCopy();
+    const { canPinProjectGroup, setProjectGroupPinned } = useProjectPin();
+    const { copyToClipboard } = useCopy();
     React.useEffect(() => {
       if (!menu) return;
       const { project } = menu.entry;
@@ -886,7 +877,7 @@ function homeView({
         { id: "project-settings", label: "Project settings", icon: "settings" },
       ];
       (async () => {
-        const choice = await parts.localApi().contextMenu.show(items, menu.position, menu.mode);
+        const choice = await localApi().contextMenu.show(items, menu.position, menu.mode);
         if (choice === "new-thread") actions.startThread(menu.entry);
         if (choice === "copy-path") copyToClipboard(group.workspaceRoot, { path: group.workspaceRoot });
         if (choice === "pin" || choice === "unpin") setProjectGroupPinned(group, choice === "pin");
@@ -927,6 +918,7 @@ function homeView({
         pendingSurfaceIds: NO_IDS, previewSessions: NONE, desktopByTabId: NONE, terminalLabelsById: NO_LABELS,
         onActivate: (surface) => state().activateSurface(ref, surface.id),
         onCloseSurface: (surface) => state().closeSurface(ref, surface.id),
+        onCloseSelectedSurfaces: (surfaces) => surfaces.forEach((surface) => state().closeSurface(ref, surface.id)),
         onCloseOtherSurfaces: (surface) => state().closeOtherSurfaces(ref, surface.id),
         onCloseSurfacesToRight: (surface) => state().closeSurfacesToRight(ref, surface.id),
         onCloseAllSurfaces: () => state().closeAllSurfaces(ref),
@@ -1040,7 +1032,7 @@ function homeView({
   }
 
   function Page({ projects, complete }) {
-    const { useOpenPull, useThreadMenu, useProjectGroups, menuKey, inputMode } = mainParts();
+    const { useOpenPull, useThreadMenu, useProjectGroups, useProjectPin, useCopy, localApi, menuKey, inputMode } = mainParts();
     const threads = useThreads();
     const { environments } = useEnvironments();
     const router = useRouter();
@@ -1052,12 +1044,11 @@ function homeView({
     const [menu, setMenu] = React.useState(null);
     const [menuBroken, setMenuBroken] = React.useState(false);
     const hasMenu = Boolean(useThreadMenu) && !menuBroken;
-    const projectMenuParts = useLoaded(loadProjectMenuParts);
     const [projectMenu, setProjectMenu] = React.useState(null);
     const [projectMenuBroken, setProjectMenuBroken] = React.useState(false);
-    const hasProjectMenu = Boolean(projectMenuParts && useProjectGroups) && !projectMenuBroken;
+    const hasProjectMenu = [useProjectGroups, useProjectPin, useCopy, localApi].every(Boolean) && !projectMenuBroken;
     const tips = useTips();
-    const parts = useLoaded(loadPanelParts);
+    const parts = usePanelParts(router);
     const entries = entriesOf(projects, threads, environments, now);
     const github = useGithub(entries.map((entry) => entry.repository).filter(Boolean).sort());
     const workflows = useWorkflowCounts();
@@ -1123,7 +1114,7 @@ function homeView({
       openProjectSettings: (projectKey) => router.navigate({ to: "/projects/$projectKey", params: { projectKey } }),
       startThread: (entry) => {
         setFailed(false);
-        newThread(projectReference(entry.project.environmentId, entry.project.id)).then(
+        newThread(readyMachine(projectReference(entry.project.environmentId, entry.project.id))).then(
           (started) => setFailed(started === null),
           () => setFailed(true),
         );
@@ -1155,7 +1146,7 @@ function homeView({
               entry ? h(Project, { entry, facts: factsOf(entry), now, actions }) : h(Overview, { entries, factsOf, complete, now, actions })))),
         parts && !parts.broken && issuesEnvironmentId ? h(PartBoundary, { part: "the side panel", onFailed: panelFailed }, h(SidePanel, { parts, issuesEnvironmentId })) : null),
       hasMenu ? h(PartBoundary, { part: "the thread menu", onFailed: () => setMenuBroken(true) }, h(ThreadMenu, { useThreadMenu, menu })) : null,
-      hasProjectMenu ? h(PartBoundary, { part: "the project menu", onFailed: () => setProjectMenuBroken(true) }, h(ProjectMenu, { parts: projectMenuParts, useProjectGroups, menu: projectMenu, actions })) : null,
+      hasProjectMenu ? h(PartBoundary, { part: "the project menu", onFailed: () => setProjectMenuBroken(true) }, h(ProjectMenu, { menu: projectMenu, actions })) : null,
       h(Tip, { tips, detail: tips.tip && github ? github.repositories[tips.tip.repository]?.details?.[tips.tip.kind] ?? null : null, now, actions }));
   }
 
