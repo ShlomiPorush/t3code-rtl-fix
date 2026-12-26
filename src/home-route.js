@@ -47,7 +47,7 @@ function nameInForward(source, forward, place, name, label) {
   if (holder === forward) return name;
   const [, helper, parameters] = /^function ([\w$]+)\(([^()]*)\)\{/.exec(holder) || [];
   if (!helper) throw new Error(`${label}: not in a helper`);
-  const call = single(forward, new RegExp(`=${escapeId(helper)}\\(([^()]*)\\)`), `${label} helper call`);
+  const call = single(forward, new RegExp(`=${escapeId(helper)}\\((${ID}(?:,${ID})*)\\)`), `${label} helper call`);
   const passed = call[1].split(",")[parameters.split(",").indexOf(name)];
   if (!passed) throw new Error(`${label}: not passed to its helper`);
   return passed;

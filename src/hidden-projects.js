@@ -113,23 +113,21 @@ function patchHiddenProjectGroups(source, hidden) {
 
 function scopeEdits(source, { scope, hiddenScope, from, to }) {
   const name = escapeId(scope);
-  const before0118 = single(source, new RegExp(`,${name}=(${ID}\\?null:${ID}),`), "sidebar scope", from, to);
-  if (!before0118.problem) {
-    const [, value] = before0118.match;
-    const start = before0118.match.index + `,${scope}=`.length;
-    return { edits: [{ start, end: start + value.length, text: hiddenScope(value) }] };
-  }
-  const destructured = single(
+  const declared = single(
     source,
-    new RegExp(`,\\{projectScopeKeys:${ID},projectGroups:${ID},scopedProjectKeys:(${name})\\}=(${ID})===null\\?${ID}:${ID}\\(\\2\\)(?=,)`),
+    new RegExp(
+      `,(?:${name}=(${ID}\\?null:${ID})|\\{projectScopeKeys:${ID},projectGroups:${ID},scopedProjectKeys:${name}\\}=(${ID})===null\\?${ID}:${ID}\\(\\2\\))(?=,)`,
+    ),
     "sidebar scope",
     from,
     to,
   );
-  if (destructured.problem) return destructured;
-  const { match } = destructured;
-  const taken = match.index + match[0].indexOf(`${scope}}=`);
-  const end = match.index + match[0].length;
+  if (declared.problem) return declared;
+  const { match } = declared;
+  const [found, valueBefore0118] = match;
+  const end = match.index + found.length;
+  if (valueBefore0118) return { edits: [{ start: end - valueBefore0118.length, end, text: hiddenScope(valueBefore0118) }] };
+  const taken = match.index + found.indexOf(`${scope}}=`);
   return {
     edits: [
       { start: taken, end: taken + scope.length, text: SCOPE },

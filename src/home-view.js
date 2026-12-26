@@ -918,7 +918,7 @@ function homeView({
         pendingSurfaceIds: NO_IDS, previewSessions: NONE, desktopByTabId: NONE, terminalLabelsById: NO_LABELS,
         onActivate: (surface) => state().activateSurface(ref, surface.id),
         onCloseSurface: (surface) => state().closeSurface(ref, surface.id),
-        onCloseSelectedSurfaces: (surfaces) => surfaces.forEach((surface) => state().closeSurface(ref, surface.id)),
+        onCloseSelectedSurfaces: (surfaces) => state().closeSurfaces(ref, surfaces.map((surface) => surface.id)),
         onCloseOtherSurfaces: (surface) => state().closeOtherSurfaces(ref, surface.id),
         onCloseSurfacesToRight: (surface) => state().closeSurfacesToRight(ref, surface.id),
         onCloseAllSurfaces: () => state().closeAllSurfaces(ref),

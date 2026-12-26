@@ -119,6 +119,7 @@ test("T3 Code 0.1.18's route, which forwards through helpers and starts the draf
   for (const [site, change] of [
     ["s=le(a);", "s=le();"],
     ["x=ce(h,l,d,c,i,f);", "x=ce(h,l,d,c);"],
+    ["x=ce(h,l,d,c,i,f);", "x=ce(h,l,d,c,i??t,f);"],
     ["x=ce(h,l,d,c,i,f);", "x=ce(h,l,d,c,i,f),z=ce(h,l,d,c,f,i);"],
     ["let s=o(e.environmentId,e.id);", "let s=o(e.environmentId,t.id);"],
     ["{projects:t,threads:n,connectedEnvironmentIds:q,primary:null}", "{projects:t,threads:n}"],

@@ -135,6 +135,9 @@ test("T3 Code 0.1.18's sidebar, which reads the scope together with its folders,
   assert.equal(sidebar.zU().scope, all.scope, "the same projects give the same scope, so memoized parts keep their cache");
   sidebar.setData(projects, new Set([`env:${HIDDEN}`, `env:${SHOWN}`]));
   assert.deepEqual([...sidebar.zU().scope], [`env:${SHOWN}`]);
+  const twice = SIDEBAR_0_1_18.replace("Kt=[]", "other=()=>{let e=1,bn=Qt?null:Bt,t=1;return bn},Kt=[]");
+  assert.notEqual(twice, SIDEBAR_0_1_18);
+  assert.equal(patchHiddenProjects(twice, [HIDDEN]).source, twice, "two scopes are not guessed between");
   for (const change of ["scopedProjectKeys:other}=un===null", "scopedProjectKeys:bn}=un===void 0"]) {
     const variant = SIDEBAR_0_1_18.replace("scopedProjectKeys:bn}=un===null", () => change);
     assert.notEqual(variant, SIDEBAR_0_1_18);
