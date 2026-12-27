@@ -116,6 +116,35 @@ test("T3 Code 0.1.16's sidebar, whose projects hook has no project filter, still
   assert.equal(patchHiddenProjects(otherHook, [HIDDEN]).applied, false, "the hook the sidebar reads its projects from is the one changed");
 });
 
+const SIDEBAR_0_1_18 = [
+  ["bn=Qt?null:Bt,Kt=[]", "un=Bt,Yt={projectScopeKeys:[],projectGroups:[],scopedProjectKeys:null},Jt=e=>({projectScopeKeys:[],projectGroups:[],scopedProjectKeys:e}),{projectScopeKeys:dn,projectGroups:fn,scopedProjectKeys:bn}=un===null?Yt:Jt(un),mn=JSON.stringify([dn]),Kt=[]"],
+].reduce((source, [from, to]) => {
+  assert.equal(source.split(from).length, 2, `the fixture has ${from} once`);
+  return source.replace(from, () => to);
+}, SIDEBAR_0_1_16);
+
+test("T3 Code 0.1.18's sidebar, which reads the scope together with its folders, still loses a hidden project", () => {
+  const result = patchHiddenProjects(SIDEBAR_0_1_18, [HIDDEN]);
+  assert.equal(result.applied, true, result.problem);
+  const sidebar = load(result.source);
+  const projects = [project(SHOWN, "app"), project(HIDDEN, "alone")];
+  sidebar.setData(projects);
+  const all = sidebar.zU();
+  assert.deepEqual(all.groups.map((group) => group.projectKey), ["app"]);
+  assert.deepEqual([...all.scope], [`env:${SHOWN}`]);
+  assert.equal(sidebar.zU().scope, all.scope, "the same projects give the same scope, so memoized parts keep their cache");
+  sidebar.setData(projects, new Set([`env:${HIDDEN}`, `env:${SHOWN}`]));
+  assert.deepEqual([...sidebar.zU().scope], [`env:${SHOWN}`]);
+  const twice = SIDEBAR_0_1_18.replace("Kt=[]", "other=()=>{let e=1,bn=Qt?null:Bt,t=1;return bn},Kt=[]");
+  assert.notEqual(twice, SIDEBAR_0_1_18);
+  assert.equal(patchHiddenProjects(twice, [HIDDEN]).source, twice, "two scopes are not guessed between");
+  for (const change of ["scopedProjectKeys:other}=un===null", "scopedProjectKeys:bn}=un===void 0"]) {
+    const variant = SIDEBAR_0_1_18.replace("scopedProjectKeys:bn}=un===null", () => change);
+    assert.notEqual(variant, SIDEBAR_0_1_18);
+    assert.equal(patchHiddenProjects(variant, [HIDDEN]).source, variant, change);
+  }
+});
+
 test("the sidebar code is passed on unchanged without hidden projects, and when any site is not recognized", () => {
   assert.deepEqual(patchHiddenProjects(SIDEBAR, []), { source: SIDEBAR, applied: false, problem: "no hidden projects" });
   const broken = [

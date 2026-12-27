@@ -71,6 +71,8 @@ const COMPOSER_LTR_ITEM_SELECTORS = ["skill:", "slash:", "provider-slash-command
 const MINI_PLAYER_SELECTOR = "[data-preview-mini-player]";
 const MINI_PLAYER_GRIP_SELECTOR = `${MINI_PLAYER_SELECTOR} > .group`;
 
+const YEARLY_RECAP_SLIDES_SELECTOR = ".hz-root";
+
 const GROUP_MEMBER = 'li[data-thread-item]:has([data-sidebar-parent="shelf:working"], [data-sidebar-parent="shelf:done"])';
 
 // Rules that must win over T3 Code's own.
@@ -318,6 +320,7 @@ const LTR_ISLAND_SELECTOR = [
   // its viewport, which T3 Code also scrolls from the left, so in the
   // mirrored layout the page would leave the viewport.
   "[data-preview-viewport]",
+  YEARLY_RECAP_SLIDES_SELECTOR,
   "file-tree-container",
   // T3 Code shows a long path or branch name as its head and its tail side
   // by side, with the middle cut, so the two parts keep their order.

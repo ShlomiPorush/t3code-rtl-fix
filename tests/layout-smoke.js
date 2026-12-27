@@ -36,6 +36,7 @@ const LINK_CSS = `@layer theme, base, components, utilities;
 }
 .box { position: relative; width: 100px; height: 20px; }
 .font { background: url(img/dot.png); }
+.hz-transport { position: absolute; left: 50%; transform: translateX(-50%); display: flex; }
 [data-citation-comment-editor="true"] textarea { text-align: start !important; unicode-bidi: plaintext; }
 `;
 
@@ -102,6 +103,10 @@ const PAGE = `<!doctype html><html><head>
       <div id="viewport-page" class="left-0" style="position: absolute; top: 0; width: 400px; height: 320px; transform: scale(0.25); transform-origin: top left;"></div>
     </div>
   </div>
+</div>
+<div id="recap" class="hz-root" style="position: fixed; left: 0; top: 640px; width: 400px; height: 60px;">
+  <h1 id="recap-title" style="margin: 0; font-size: 12px;">You started before <span>93%</span> of people.</h1>
+  <div id="recap-transport" class="hz-transport"><button id="recap-back" style="width: 50px;">Back</button><button id="recap-next" style="width: 50px;">Next</button></div>
 </div>
 </body></html>`;
 
@@ -269,6 +274,10 @@ async function run(port) {
       pageOffset: Math.round(box("viewport-page").left - box("viewport").left),
       floatingDirs: ["floating", "floating-grab", "floating-content", "viewport", "viewport-toolbar"]
         .map((id) => [document.getElementById(id).getAttribute("dir"), s(id).direction].join(":")),
+      recapDirection: s("recap").direction,
+      recapTitleMarked: document.getElementById("recap-title").hasAttribute("data-t3-rtl-text"),
+      recapTransportLeft: Math.round(box("recap-transport").left - box("recap").left),
+      recapNextAfterBack: Math.round(box("recap-next").left - box("recap-back").left),
       deviceMarked: document.getElementById("viewport-device").hasAttribute("data-t3-rtl-text"),
       menuDirs: ["menu-skill", "menu-command", "menu-thread", "menu-path"].map((id) => s(id).direction).join(","),
       menuDescAlign: s("menu-skill-desc").textAlign,
@@ -379,6 +388,8 @@ async function run(port) {
   check(on.findBarShown === 0 && on.findBarPresented === 300,
     `The find bar's place was not presented mirrored: ${JSON.stringify(on)}`);
   check(on.pageOffset === 0, `The previewed page left its viewport: ${on.pageOffset}px`);
+  check(on.recapDirection === "ltr" && !on.recapTitleMarked && on.recapTransportLeft === 150 && on.recapNextAfterBack === 50,
+    `The yearly recap did not keep T3 Code's layout: ${JSON.stringify(on)}`);
   const mirroredSlide = await evaluate(slideSidebar);
   check(sidebarSlidesRight(mirroredSlide), `The sidebar did not slide from the right in the mirrored layout: ${JSON.stringify(mirroredSlide)}`);
   // Only the grip and the viewport keep their side. The rest of the floating

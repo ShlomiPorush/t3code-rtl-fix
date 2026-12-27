@@ -678,6 +678,27 @@ test("in T3 Code 0.1.16, a Working parent that is not a property of the rendered
   assert.equal(patchSidebarChunk(nested, WORKING).applied, false);
 });
 
+const IN_0_1_18 = [
+  ["t[198]!==w?(d=a?null:", "t[200]!==xr||t[198]!==w?(d=a||!xr(`projectIcon`)?null:"],
+  ["t[197]=e.project,t[198]=w,", "t[197]=e.project,t[200]=xr,t[198]=w,"],
+  ["SO=`opacity-40 grayscale`,", "SO=`opacity-40 grayscale`,xr=part=>!HIDDEN_PARTS.has(part),"],
+  ["let SETTINGS=", "let HIDDEN_PARTS=new Set;function hidePart(part){HIDDEN_PARTS.add(part)}let SETTINGS="],
+];
+const FIXTURE_0_1_18 = replaced(FIXTURE_0_1_16, IN_0_1_18);
+
+test("T3 Code 0.1.18's rows, whose project icon can be turned off, show it in Working unless it is off", () => {
+  const { applied, source, problem } = patchSidebarChunk(FIXTURE_0_1_18, WORKING);
+  assert.equal(applied, true, problem);
+  const patched = new Function(`${source}\nreturn {rowLook,hidePart};`)();
+  const icon = (parent, variant = "folder") => patched.rowLook([], variant, { navigationParent: parent, isActive: false, project: "P" }, "settle").icon;
+  assert.deepEqual(icon("shelf:working").children, { project: "P", fallbackProjects: null, className: "size-4" });
+  assert.equal(icon("project:x"), null);
+  assert.notEqual(icon("shelf:snoozed", "slim"), null);
+  patched.hidePart("projectIcon");
+  assert.equal(icon("shelf:working"), null);
+  assert.equal(icon("shelf:snoozed", "slim"), null);
+});
+
 test("Done is refused unless each of its places is recognized, and Working is not", () => {
   const broken = [
     ["[b,x]=Ar(lK,!1,zo)", "[b,x]=Ar(lK,!0,zo)"],
@@ -740,10 +761,17 @@ const GROUPS_FIXTURE = replaced(DONE_FIXTURE_0_1_16, [
       `const GROUPS_MARKER=${JSON.stringify(GROUPS_MARKER)};`,
   ],
 ]);
+const GROUPS_FIXTURE_0_1_18 = replaced(GROUPS_FIXTURE, [
+  ...IN_0_1_18,
+  [
+    "s;t[206]=Symbol.for(`react.memo_cache_sentinel`);t[203]!==Ac?(s=e(Ac,`active`),t[203]=Ac,t[205]=s):s=t[205];let c=s,l;",
+    "s;t[206]=Symbol.for(`react.memo_cache_sentinel`);let c=e(Ac,`active`),l;",
+  ],
+]);
 const GROUPS = { working: false, done: false, pinned: false, groups: true };
 
-function groupSidebar(sections) {
-  const result = sections ? patchSidebarChunk(GROUPS_FIXTURE, sections) : { applied: true, source: GROUPS_FIXTURE };
+function groupSidebar(sections, fixture = GROUPS_FIXTURE) {
+  const result = sections ? patchSidebarChunk(fixture, sections) : { applied: true, source: fixture };
   assert.equal(result.applied, true, result.problem);
   const sidebar = new Function(`${result.source}\nreturn {GK,collapse(id){COLLAPSED.add(id)},commit(){for(const run of EFFECTS.splice(0))run()}};`)();
   return {
@@ -779,6 +807,18 @@ test("with project folders, threads in a group leave their folder and their grou
     assert.deepEqual(sidebar.folders, [["x"], ["y"]]);
     assert.deepEqual(sidebar.keys, ["p1", "g1a", "g1b", "g2a", "x", "y"]);
   }
+});
+
+test("T3 Code 0.1.18's sidebar, which builds the active rows without a cache, draws the same groups", () => {
+  const threads = [inGroup("g1a", "g1"), inGroup("g2a", "g2"), loose("x"), inGroup("g1b", "g1")];
+  for (const sections of [GROUPS, { ...BOTH, groups: true }]) {
+    for (const options of [undefined, { folders: null }, { folders: [["g1a", "x"], ["g2a", "g1b"]] }]) {
+      const drawn = groupSidebar(sections, GROUPS_FIXTURE_0_1_18).show(threads, options);
+      assert.deepEqual(drawn, groupSidebar(sections).show(threads, options));
+    }
+  }
+  const otherRows = replaced(GROUPS_FIXTURE_0_1_18, [[GROUP_PLACE, "R.push(l),R.push(...r)"]]);
+  assert.equal(patchSidebarChunk(otherRows, GROUPS).part, "groups");
 });
 
 test("with project folders, each group's threads draw under their own group however recently each was sent", () => {
